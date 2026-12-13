@@ -10,16 +10,17 @@ Arguments: `$ARGUMENTS`: entity name, then fields as `name:type`, with `?` for o
 (e.g. `Project name:string description:text?`). If fields, uniqueness or the URL path are not clear,
 ask before writing code.
 
-Follow `CLAUDE.md`. The **`tenant` feature is the template**: open each tenant file named below and
-mirror it, renaming `Tenant`/`tenant` to the new entity. Don't invent new patterns.
+Follow `CLAUDE.md`. Use the **`tenant` POC as the template for structure only**: open each tenant file
+named below and mirror it, renaming `Tenant`/`tenant` to the new entity. Don't invent new patterns.
+The new entity is independent of `tenant`: no foreign key to it, no `tenant_id` column, no imports from
+`*.tenant` packages. (If `tenant` has been deleted, use the entity CLAUDE.md names as the pattern.)
 
 ## 0. Confirm the design first
 State back to the user, in a short table, before writing files:
 - Entity name `X`, table name (snake_case singular), URL path (`/<plural-kebab>`)
 - Fields: Java type, column type, nullable, max length, unique?
 - Which fields can be searched (`?field=` → `Ilike` contains search) and the default sort
-- Whether it belongs to a tenant. **Multi-tenancy is an open decision (see CLAUDE.md); if the entity
-  is tenant-owned and no approach is agreed yet, stop and ask.**
+- Relationships to other (non-POC) entities, if any: foreign key column, `ON DELETE` behaviour, index
 
 Type mapping: `string` → `String`/`VARCHAR(255)`, `text` → `String`/`TEXT`, `long` → `Long`/`BIGINT`,
 `int` → `Integer`/`INTEGER`, `bool` → `Boolean`/`BOOLEAN`, `decimal` → `BigDecimal`/`NUMERIC(19,4)`,

@@ -1,8 +1,11 @@
 # arksaasplatform — project rules
 
-Micronaut 5 + Java 25 + PostgreSQL (Micronaut Data JDBC, Flyway). The `tenant` feature is the
-**reference implementation**: when adding a feature, copy its files and follow them. To add an entity
-end to end, use the `/new-entity` skill.
+Micronaut 5 + Java 25 + PostgreSQL (Micronaut Data JDBC, Flyway). To add an entity end to end, use the
+`/new-entity` skill.
+
+**`tenant` is a proof of concept and will be deleted.** Until then it is the pattern to copy: mirror its
+files' structure, but new entities must not reference it (no FK to `tenant`, no `tenant_id`, no imports
+from `*.tenant` packages). Once a real entity exists, it becomes the pattern to copy instead.
 
 ## Commands
 - Run locally: `docker compose up -d --wait && ./gradlew run` (uses the `dev` environment → local Postgres)
@@ -78,9 +81,11 @@ com.ark.adapter.persistence.<feature>   <X>PersistenceAdapter (interface), <X>Pe
   `@BeforeEach` through `DelegatingDataSource.unwrapDataSource(dataSource)`.
 - Compare timestamps at millisecond precision (Postgres stores microseconds).
 
-## Open decisions
-- **Multi-tenancy** is not designed yet. Before adding tenant-owned entities, decide how rows are scoped
-  (e.g. `tenant_id` FK + index on each table) and how a request identifies its tenant. Ask the user.
+## Removing the tenant POC (when asked)
+- Delete `tenant` packages in all four layers, its two exception handlers in `api/error`, and its tests.
+- **Keep** the shared pieces: `PageBO`, `PageRequestBO`, `PageResponse`, `ProblemResponses`, `ArchitectureTest`.
+- Drop the table with a new `V<n>__drop_tenant.sql` (don't delete `V1`) unless no database has been shared yet.
+- Point this file and the `/new-entity` skill at a remaining entity as the pattern to copy.
 
 ## Docs
 Keep `README.md` in sync: API table and code-structure section when endpoints or packages change.
