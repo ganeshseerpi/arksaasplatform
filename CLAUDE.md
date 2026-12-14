@@ -99,8 +99,7 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
   columns (status, type, currency).
 
 ## Migrations (Flyway, `src/main/resources/db/migration`)
-- Name `V<n>__<description>.sql`, next number in sequence; one table per migration. `V1__create_tenant.sql`
-  and `V5__drop_tenant.sql` belong to a removed proof of concept; leave both in place.
+- Name `V<n>__<description>.sql`, next number in sequence; one table per migration.
 - **Never edit a migration that has been applied to any shared or deployed database**; add a new one.
   (Before anything is shared, merging into an earlier script is OK, followed by a local DB reset.)
 

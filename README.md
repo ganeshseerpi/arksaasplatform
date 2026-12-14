@@ -172,7 +172,7 @@ DB_URL=jdbc:postgresql://myhost:5432/mydb DB_USERNAME=me DB_PASSWORD=secret ./gr
 ## Database migrations
 
 Add new Flyway scripts to `src/main/resources/db/migration`, named
-`V<n>__<description>.sql` (for example `V5__create_project.sql`). They run
+`V<n>__<description>.sql` (for example `V4__create_project.sql`). They run
 automatically on startup. Never edit a migration after it has been applied.
 
 ## Tests

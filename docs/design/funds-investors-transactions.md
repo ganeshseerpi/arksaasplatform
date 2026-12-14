@@ -1,13 +1,12 @@
 # Design: funds, investors, fund transactions
 
-Status: **implemented** (migrations V2–V4, `/v1/funds`, `/v1/investors`, `/v1/fund-transactions`).
-This is the approved design; the code is the source of truth if they ever differ. Mentions of the
-`tenant` POC are historical: it was removed later (`V5__drop_tenant.sql`).
+Status: **implemented** (migrations V1–V3, `/v1/funds`, `/v1/investors`, `/v1/fund-transactions`).
+This is the approved design; the code is the source of truth if they ever differ.
 
 ## Context
 The service needs its first real entities: **funds**, **investors**, and **transactions** where an
 investor applies an amount to a fund on a date. Each needs CRUD and the filters listed by the user.
-They are independent of the `tenant` POC (no FK to it). This plan covers only the database schema
+This plan covers only the database schema
 (tables, types, constraints, indexes, migrations), the delete/status rules the schema implies, and how
 the filters map onto it.
 
@@ -24,7 +23,7 @@ Decisions confirmed with the user:
 
 ## Conventions applied (from CLAUDE.md)
 `id BIGSERIAL PK`, `created_time`/`updated_time TIMESTAMPTZ NOT NULL DEFAULT now()` on every table;
-snake_case columns; new migrations only (V1 = tenant POC stays as is).
+snake_case columns; one migration per table.
 
 ## Common columns for soft delete and status
 | Column | Tables | Type | Meaning |
@@ -152,13 +151,13 @@ Implementation notes:
   `DELETE` → soft delete).
 
 ## Migrations
-New files in `src/main/resources/db/migration` (V1 tenant untouched):
-1. `V2__create_fund.sql`
-2. `V3__create_investor.sql`
-3. `V4__create_fund_transaction.sql`
+Files in `src/main/resources/db/migration`:
+1. `V1__create_fund.sql`
+2. `V2__create_investor.sql`
+3. `V3__create_fund_transaction.sql`
 
 ```sql
--- V2
+-- V1
 CREATE TABLE fund (
     id            BIGSERIAL PRIMARY KEY,
     name          VARCHAR(255) NOT NULL,
@@ -173,7 +172,7 @@ CREATE UNIQUE INDEX fund_name_live_key ON fund (name) WHERE deleted_time IS NULL
 CREATE INDEX fund_created_time_idx ON fund (created_time);
 CREATE INDEX fund_updated_time_idx ON fund (updated_time);
 
--- V3
+-- V2
 CREATE TABLE investor (
     id           BIGSERIAL PRIMARY KEY,
     name         VARCHAR(255) NOT NULL,
@@ -187,7 +186,7 @@ CREATE UNIQUE INDEX investor_email_live_key ON investor (email) WHERE deleted_ti
 CREATE INDEX investor_created_time_idx ON investor (created_time);
 CREATE INDEX investor_updated_time_idx ON investor (updated_time);
 
--- V4
+-- V3
 CREATE TABLE fund_transaction (
     id               BIGSERIAL     PRIMARY KEY,
     fund_id          BIGINT        NOT NULL,
@@ -215,8 +214,7 @@ CREATE INDEX fund_transaction_updated_time_idx  ON fund_transaction (updated_tim
 
 ## API design
 All three resources live under **`/v1`**, follow CLAUDE.md conventions (JSON, problem+json errors,
-paginated lists), and never expose `deleted_time`. The `/tenants` POC stays unversioned until it's
-deleted; CLAUDE.md gets the rule "new endpoints go under `/v1`".
+paginated lists), and never expose `deleted_time`. CLAUDE.md gets the rule "new endpoints go under `/v1`".
 
 ### Endpoints (same shape for each resource)
 | Method + path | Body | Success | Errors |
@@ -307,7 +305,7 @@ values; consider before production); multi-currency funds / FX; restoring soft-d
 sorting by non-date fields or by several fields at once; PATCH; OpenAPI docs.
 
 ## Verification
-1. `./gradlew test` (Test Resources applies V1–V4 to a fresh Postgres).
+1. `./gradlew test` (Test Resources applies V1–V3 to a fresh Postgres).
 2. Local: `docker compose up -d --wait && ./gradlew run`, then `psql`: `\d fund`, `\d investor`,
    `\d fund_transaction`.
 3. API: curl each endpoint under `/v1` for every status code in the tables above (201 + Location, 200,

@@ -34,7 +34,7 @@ string in the API), `date` → `LocalDate`/`DATE`, `instant` → `Instant`/`TIME
 `created_time`/`updated_time TIMESTAMPTZ NOT NULL DEFAULT now()`, `deleted_time TIMESTAMPTZ`.
 Enums and status as `VARCHAR + CHECK`. Unique-among-live as `CREATE UNIQUE INDEX ... WHERE deleted_time IS NULL`.
 FKs `ON DELETE RESTRICT`. Indexes on FKs (with the main date column if useful), `created_time`,
-`updated_time` and every other sortable date. See `V2__create_fund.sql` / `V4__create_fund_transaction.sql`.
+`updated_time` and every other sortable date. See `V1__create_fund.sql` / `V3__create_fund_transaction.sql`.
 
 ## 2. Domain (`com.ark.domain.<feature>`), plain Java only
 Mirror `domain/fund/` (and `domain/fundtransaction/` for enums with behaviour):
