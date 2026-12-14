@@ -82,9 +82,11 @@ Mirror `api/fund/` (`api/fundtransaction/` for money and FKs):
   problem+json text, soft delete (404 + row kept), each filter, each sort field, default sort, bad params → 400.
   Add the table to `ApiTestSupport.cleanTables` (children before parents).
 - `api/SchemaConstraintsTest`: one case per new CHECK / FK / unique constraint (H2 SQLStates).
+- Sample data: add a few rows for the new table to `db/seed/R__sample_data.sql` (see CLAUDE.md), and a count
+  to `SampleDataTest`.
 
 ## 7. Docs
-`README.md` API table and code-structure tree; `./gradlew updateOpenApiSpec` to refresh `docs/openapi.yml`.
+`README.md` API table, code-structure tree and "Sample data" section; `./gradlew updateOpenApiSpec` to refresh `docs/openapi.yml`.
 
 ## 8. Verify (don't skip)
 1. `./gradlew test`: all green, including `ArchitectureTest`. If it fails, fix the code, never the rule.

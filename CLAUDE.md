@@ -7,7 +7,7 @@ Micronaut 5 + Java 25 + H2 in memory (Micronaut Data JDBC, Flyway). To add an en
 `fundtransaction` for an entity that references others (FKs, cross-entity rules).
 
 ## Commands
-- Run locally: `./gradlew run` (`dev` environment; in-memory H2, empty on every start)
+- Run locally: `./gradlew run` (`dev` environment; in-memory H2, reloaded with the sample data on every start)
 - Tests: `./gradlew test` (each run gets its own in-memory H2; nothing else needs to be running)
 - Refresh the OpenAPI copy: `./gradlew clean updateOpenApiSpec` (an incremental build can drop Javadoc
   descriptions and make `OpenApiSpecTest` fail)
@@ -129,6 +129,10 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
 - **Never edit a migration that has been applied to any shared or deployed database**; add a new one.
   (The in-memory database is rebuilt on every start, so before anything is deployed, merging into an
   earlier script is OK.)
+- **Sample data**: `src/main/resources/db/seed/R__sample_data.sql`, a repeatable migration loaded only in
+  `dev` (`flyway.datasources.default.locations` in `application-dev.properties`). Look rows up by name, never
+  hard-code ids, and guard every insert with `NOT EXISTS`. Keep it valid when the schema changes and keep
+  the numbers in its header, the README "Sample data" section and `SampleDataTest` in sync.
 
 ## Tests (required for every feature)
 - `application/<feature>/<X>ServiceImplTest`: plain JUnit against in-memory fakes in

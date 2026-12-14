@@ -17,19 +17,48 @@ Gradle comes with the repo through `./gradlew`, so you don't need to install it.
 ```
 
 This starts the app on <http://localhost:8080> using the `dev` environment. H2 creates the database in
-memory and Flyway applies the migrations in `src/main/resources/db/migration` on startup. The data lives
-only as long as the app: every restart begins with empty tables.
+memory, Flyway applies the migrations in `src/main/resources/db/migration`, then loads the
+[sample data](#sample-data). The data lives only as long as the app: every restart begins again from the
+sample data.
 
 Try it:
 
 ```bash
-curl -i -X POST localhost:8080/v1/funds -H 'Content-Type: application/json' -d '{"name":"Growth Fund I","baseCurrency":"USD"}'
-curl -i -X POST localhost:8080/v1/investors -H 'Content-Type: application/json' -d '{"name":"Jane Doe","email":"jane@example.com"}'
-curl -i -X POST localhost:8080/v1/fund-transactions -H 'Content-Type: application/json' \
-  -d '{"fundId":1,"investorId":1,"transactionType":"CONTRIBUTION","transactionDate":"2026-12-01","amount":"250000.00","currency":"USD"}'
+curl "localhost:8080/v1/funds"
 curl "localhost:8080/v1/fund-transactions?fundId=1&direction=CREDIT&sort=transactionDate,desc"
+curl "localhost:8080/v1/reports/investor-balances?asOf=2026-12-31"
+curl "localhost:8080/v1/investors/1/statement?fundId=1&dateFrom=2026-06-01&dateTo=2026-12-31"
+curl -i -X POST localhost:8080/v1/fund-transactions -H 'Content-Type: application/json' \
+  -d '{"fundId":1,"investorId":1,"transactionType":"CONTRIBUTION","transactionDate":"2026-12-10","amount":"25000.00","currency":"USD"}'
 curl localhost:8080/health
 ```
+
+### Sample data
+
+In the `dev` environment (`./gradlew run`), Flyway also runs
+[`db/seed/R__sample_data.sql`](src/main/resources/db/seed/R__sample_data.sql) after the migrations. Tests
+and other environments don't load it. On a fresh database the ids are:
+
+| Funds | Investors |
+|-------|-----------|
+| 1 Growth Fund I (USD) | 1 Jane Doe |
+| 2 Income Fund II (EUR) | 2 John Smith |
+| 3 Legacy Fund (GBP, INACTIVE) | 3 Acme Pension Trust (no email) |
+| 4 Opportunity Fund III (USD, no transactions: deletable) | 4 Old Investor (INACTIVE) |
+| 5 Closed Fund (soft-deleted: 404) | 5 Pending Investor (no transactions: deletable) |
+
+18 transactions (June 2025 to December 2026) cover every type and both currencies; a 19th
+(id 9) is soft-deleted. Balances as of 2026-12-31:
+
+| Fund | Jane Doe | John Smith | Acme Pension Trust | Old Investor |
+|------|---------:|-----------:|-------------------:|-------------:|
+| Growth Fund I (USD) | 231875.00 | 149500.00 | 496749.50 | |
+| Income Fund II (EUR) | 74625.00 | | 289500.00 | |
+| Legacy Fund (GBP) | | 10000.00 | | 0.00 |
+
+Handy cases: a duplicate name (`POST /v1/funds` with `Growth Fund I`) → 409; a transaction for fund 3 or
+investor 4 → 409 (INACTIVE); a EUR transaction for fund 1 → 400; `DELETE /v1/funds/1` → 409 (has
+transactions); `DELETE /v1/funds/4` → 204. `SampleDataTest` checks these numbers, so update both together.
 
 ## API
 
@@ -170,7 +199,7 @@ layer, plus a Flyway migration. The full conventions are in [`CLAUDE.md`](CLAUDE
 | File | Purpose |
 |------|---------|
 | `src/main/resources/application.properties` | Datasource (H2 URL, credentials, dialect, driver), Flyway |
-| `src/main/resources/application-dev.properties` | `/health` details (local only) |
+| `src/main/resources/application-dev.properties` | Sample data (`db/seed`) and `/health` details (local only) |
 | `openapi.properties` | OpenAPI generation (read at compile time): Swagger UI, spec file name |
 
 `./gradlew run` sets `MICRONAUT_ENVIRONMENTS=dev` (see `build.gradle`). To keep the data between runs,
@@ -190,6 +219,10 @@ Add new Flyway scripts to `src/main/resources/db/migration`, named
 automatically on startup. Never edit a migration after it has been applied to a database that keeps
 its data (a file database or a deployed one).
 
+When a migration changes a table, update the sample data in `src/main/resources/db/seed` to match.
+It's a repeatable migration (`R__`): Flyway re-runs it whenever it changes, and every insert is guarded
+by `NOT EXISTS` so re-running it adds nothing twice.
+
 ## Tests
 
 ```bash
@@ -202,6 +235,7 @@ its data (a file database or a deployed one).
 | `*ControllerTest` | every endpoint, status code, filter and sort against the H2 database |
 | `SchemaConstraintsTest` | the database's own constraints, with plain SQL |
 | `OpenApiSpecTest` | spec and Swagger UI are served; `docs/openapi.yml` is up to date |
+| `SampleDataTest` | the `dev` sample data loads and gives the documented balances |
 | `ArchitectureTest` | the layer and naming rules above |
 
 Tests run against their own in-memory H2 database; nothing needs to be running.
