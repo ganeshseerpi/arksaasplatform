@@ -3,9 +3,12 @@
 Micronaut 5 + Java 25 + PostgreSQL (Micronaut Data JDBC, Flyway). To add an entity end to end, use the
 `/new-entity` skill.
 
-**`tenant` is a proof of concept and will be deleted.** Until then it is the pattern to copy: mirror its
-files' structure, but new entities must not reference it (no FK to `tenant`, no `tenant_id`, no imports
-from `*.tenant` packages). Once a real entity exists, it becomes the pattern to copy instead.
+**Patterns to copy:** `fund` for a standalone entity (CRUD, soft delete, status, filters, date sorting);
+`fundtransaction` for an entity that references others (FKs, cross-entity rules). Design rationale:
+`docs/design/funds-investors-transactions.md`.
+
+**`tenant` is a proof of concept and will be deleted.** Don't copy it (it predates `/v1`, soft delete
+and the shared exceptions) and don't reference it (no FK, no `tenant_id`, no imports from `*.tenant`).
 
 ## Commands
 - Run locally: `docker compose up -d --wait && ./gradlew run` (uses the `dev` environment → local Postgres)
@@ -14,78 +17,111 @@ from `*.tenant` packages). Once a real entity exists, it becomes the pattern to 
 
 ## Package layout: layer first, then feature
 ```
-com.ark.api.<feature>                   Controller, *Request, *Response, *ApiMapper
-com.ark.api.error                       domain exception → problem+json handlers
-com.ark.api.common                      PageResponse
+com.ark.api.<feature>                   <X>Controller, Create<X>Request, Update<X>Request, <X>SearchRequest,
+                                        <X>Response, <X>ApiMapper
+com.ark.api.common                      PageResponse, SortApiMapper
+com.ark.api.error                       NotFound/Conflict/InvalidInput exception handlers, ProblemResponses
 com.ark.application.<feature>           <X>Service (interface), <X>ServiceImpl
-com.ark.domain.<feature>                <X>BO, <X>NotFoundException, Duplicate<X>Exception
-com.ark.domain.common                   PageBO, PageRequestBO
+com.ark.domain.<feature>                <X>BO, <X>FilterBO, <X>SortField (enum), other enums,
+                                        <X>NotFoundException, Duplicate<X>Exception
+com.ark.domain.common                   PageBO, PageRequestBO, SortBO, RangeBO, SortDirection, Status,
+                                        NotFoundException, ConflictException, InvalidInputException
 com.ark.adapter.persistence.<feature>   <X>PersistenceAdapter (interface), <X>PersistenceAdapterImpl,
                                         <X>Entity, <X>JdbcRepository, <X>EntityMapper
+com.ark.adapter.persistence.common      CriteriaSpecifications, SqlErrors (adapters only)
 ```
 
 ## Layer rules (enforced by `ArchitectureTest`; never weaken it to make code pass)
 - Calls go `api → application → adapter`. Every layer may use `domain`. Nothing calls `api`.
 - `api` never touches `adapter`. `adapter` never touches `application` or `api`.
-- Callers depend on **interfaces** (`<X>Service`, `<X>PersistenceAdapter`), never on `*Impl`.
+- Callers depend on **interfaces** (`<X>Service`, `<X>PersistenceAdapter`), never on `*Impl`. A service may
+  use other features' persistence adapters (e.g. `FundServiceImpl` asks the transaction adapter).
 - `domain` is plain Java: no `io.micronaut.*` or `jakarta.*` imports.
 - The persistence adapter takes and returns **BOs only**. `<X>Entity`, `<X>JdbcRepository` and
   `<X>EntityMapper` are **package-private** and never leave `adapter.persistence.<feature>`.
-- Business rules (uniqueness, existence, invariants) live in `<X>ServiceImpl`, not controllers or adapters.
+- Business rules (uniqueness, existence, status, cross-entity checks) live in `<X>ServiceImpl`.
 - Transactions: `@Transactional` on service methods (`readOnly = true` for reads). Not on controllers.
 
 ## Objects and naming
 - One type per layer: `*Request`/`*Response` (api, `@Serdeable` records) ⇄ `*BO` (domain records)
   ⇄ `*Entity` (adapter, `@MappedEntity` record). Hand-written static mappers at each boundary.
-- Domain models end in `BO`. Exceptions don't.
-- Request records carry Jakarta validation (`@NotBlank`, `@Size(max = …)` matching the column).
+- Domain records end in `BO`. Domain **enums** (`Status`, `TransactionType`, `<X>SortField`) and
+  exceptions don't. API requests may use domain enums directly.
+- Request records carry Jakarta validation (`@NotBlank`, `@Size(max = …)` matching the column, `@Pattern`).
 - Don't expose entities or BOs in HTTP responses; don't accept BOs in request bodies.
+- Values the server derives (e.g. `direction` from `transactionType`) are never accepted from clients.
 
 ## HTTP conventions
+New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
+
 | Operation | Success | Errors |
 |---|---|---|
-| `POST /<plural>` | 201 + `Location: /<plural>/{id}` (`HttpResponse.created(body, uri)`) | 400, 409 |
-| `GET /<plural>?filters&page&size` | 200 `PageResponse<…>` | 400 |
-| `GET /<plural>/{id}` | 200 | 404 |
-| `PUT /<plural>/{id}` | 200 | 400, 404, 409 |
-| `DELETE /<plural>/{id}` | 204 (`@Status(NO_CONTENT)`) | 404 |
+| `POST /v1/<plural>` | 201 + `Location: /v1/<plural>/{id}` (`HttpResponse.created(body, uri)`) | 400, 404 (referenced entity), 409 |
+| `GET /v1/<plural>?filters&sort&page&size` | 200 `PageResponse<…>` | 400 |
+| `GET /v1/<plural>/{id}` | 200 | 404 (missing or soft-deleted) |
+| `PUT /v1/<plural>/{id}` | 200 (full replacement, no PATCH) | 400, 404, 409 |
+| `DELETE /v1/<plural>/{id}` | 204 soft delete (`@Status(NO_CONTENT)`) | 404, 409 (still referenced) |
 
 - Controllers: `@ExecuteOn(TaskExecutors.BLOCKING)` (JDBC is blocking), `@Body @Valid`, return mapped responses.
-- Errors are `application/problem+json`. Throw domain exceptions; map each one in `api/error` with an
-  `ExceptionHandler` that calls `ProblemResponses.of(request, status, message)`. Domain exception messages
-  are shown to clients, so write them for clients and never include internals.
-- Lists are always paginated: `page` zero-based (default 0), `size` 1–`PageRequestBO.MAX_SIZE` (default 20),
-  sorted deterministically. Never return an unbounded list.
+- **Errors** are `application/problem+json`. Services throw subclasses of the shared domain exceptions:
+  `NotFoundException` → 404, `ConflictException` → 409, `InvalidInputException` → 400 (rules validation
+  annotations can't express). One handler per base class in `api/error`; no per-entity handlers. Messages
+  are shown to clients: write them for clients, never include internals.
+- **Lists**: always paginated — `page` zero-based (default 0), `size` 1–`PageRequestBO.MAX_SIZE` (default 20).
+  Query parameters are a `<X>SearchRequest` record (`@Introspected`, `@QueryValue` fields) bound with
+  `@Valid @RequestBean`. Repeatable params use `List<…>` (`?id=1&id=2`).
+- **Filters**: ranges are `<field>From`/`<field>To` (timestamps: from inclusive, to exclusive) or
+  `<field>Min`/`<field>Max` and dates (inclusive). Build them with `RangeBO.of(name, from, to)` (from > to → 400).
+- **Sorting**: `sort=<field>[,asc|desc]` on date fields only, parsed by `SortApiMapper` against the
+  resource's allowed-field map; unknown field/direction → 400. **Default: `createdTime` desc.** The adapter
+  always adds `id` in the same direction as a tie-breaker.
+- **Money**: amounts are JSON **strings** (`"250000.00"`), validated with `@Pattern`, `BigDecimal` inside,
+  returned with the column's scale (`NUMERIC(19,4)` → 4 decimals).
 
 ## Database
-- Every table: `id BIGSERIAL PRIMARY KEY`, `created_time` and `updated_time` `TIMESTAMPTZ NOT NULL DEFAULT now()`.
-  Entities map them with `@DateCreated` / `@DateUpdated`; no other code sets them.
+- Every table: `id BIGSERIAL PRIMARY KEY`, `created_time`, `updated_time` `TIMESTAMPTZ NOT NULL DEFAULT now()`
+  (entity: `@DateCreated` / `@DateUpdated`; no other code sets them) and `deleted_time TIMESTAMPTZ` (soft delete).
+- **Soft delete**: entity has `@Where("@.deleted_time IS NULL")`, so every generated query skips deleted rows.
+  `deleted_time` is not an entity field; the repository has
+  `@Query("UPDATE <table> SET deleted_time = now(), updated_time = now() WHERE id = :id AND deleted_time IS NULL") long softDelete(Long id)`.
+  `@Query` methods are **not** filtered by `@Where`: add `deleted_time IS NULL` yourself if needed.
+  Never physically delete; FKs are `ON DELETE RESTRICT` as a guard. Unique rules use partial indexes
+  `... WHERE deleted_time IS NULL` so values can be reused after deletion.
+- Business state (`ACTIVE`/`INACTIVE`) is a separate `status` column, not deletion.
+- Enums are `VARCHAR + CHECK` (not Postgres `ENUM`); Java enums map by name.
 - Column names are snake_case; Java fields camelCase (Micronaut maps them automatically).
-- Prefer Micronaut Data **derived query methods**; use `@Query` only when a name can't express it.
-  Filtering happens in SQL, never by loading rows and filtering in Java.
+- Queries: derived query methods for fixed lookups (`existsByName…`). **Multi-filter search** uses criteria:
+  repository extends `JpaSpecificationExecutor`, adapter chains `CriteriaSpecifications` helpers (each
+  adds nothing when its filter is unset). Filtering and sorting always happen in SQL.
 - Text "contains" search: `findBy<Field>Ilike` with `%…%`, escaping `\`, `%`, `_` in the adapter.
-- Unique constraints are also checked in the service (→ 409); the adapter turns SQLState `23505` into the
-  duplicate exception to cover races.
-- Add indexes for foreign keys and for columns that are filtered or sorted on.
+- Unique constraints are checked in the service (→ 409); the adapter also maps SQLState `23505`
+  (`SqlErrors.isUniqueViolation`) to the duplicate exception to cover races.
+- Prefer DB constraints that make invalid data impossible (CHECKs, composite FKs) as a safety net behind
+  the service checks.
+- Index foreign keys and every filtered or sortable column with useful selectivity; skip low-cardinality
+  columns (status, type, currency).
 
 ## Migrations (Flyway, `src/main/resources/db/migration`)
-- Name `V<n>__<description>.sql`, next number in sequence.
+- Name `V<n>__<description>.sql`, next number in sequence; one table per migration.
 - **Never edit a migration that has been applied to any shared or deployed database**; add a new one.
   (Before anything is shared, merging into an earlier script is OK, followed by a local DB reset.)
 
 ## Tests (required for every feature)
-- `application/<feature>/<X>ServiceImplTest`: plain JUnit against an in-memory fake
-  `<X>PersistenceAdapter` (no Micronaut, no Docker). Cover every business rule.
-- `api/<feature>/<X>ControllerTest`: `@MicronautTest(transactional = false)` with `HttpClient`, real
-  Postgres. Cover every status code above, the `Location` header and problem+json bodies. Clean tables in
-  `@BeforeEach` through `DelegatingDataSource.unwrapDataSource(dataSource)`.
+- `application/<feature>/<X>ServiceImplTest`: plain JUnit against in-memory fakes in
+  `application/fakes` (no Micronaut, no Docker). Cover every business rule. Fakes may throw
+  `UnsupportedOperationException` for `search` (pure delegation; covered by the API test).
+- `api/<feature>/<X>ControllerTest extends ApiTestSupport`: `@MicronautTest(transactional = false)`, real
+  Postgres. Cover every status code above, `Location`, problem+json bodies, soft delete (404 but row kept),
+  every filter, every sort field and the default sort. Add new tables to `ApiTestSupport.cleanTables`
+  (children first).
+- `api/SchemaConstraintsTest`: add a case for each new DB constraint, using plain SQL.
 - Compare timestamps at millisecond precision (Postgres stores microseconds).
 
 ## Removing the tenant POC (when asked)
-- Delete `tenant` packages in all four layers, its two exception handlers in `api/error`, and its tests.
-- **Keep** the shared pieces: `PageBO`, `PageRequestBO`, `PageResponse`, `ProblemResponses`, `ArchitectureTest`.
+- Delete `tenant` packages in all four layers, `TenantNotFoundExceptionHandler`,
+  `DuplicateTenantExceptionHandler`, and the tenant tests.
 - Drop the table with a new `V<n>__drop_tenant.sql` (don't delete `V1`) unless no database has been shared yet.
-- Point this file and the `/new-entity` skill at a remaining entity as the pattern to copy.
 
 ## Docs
-Keep `README.md` in sync: API table and code-structure section when endpoints or packages change.
+Keep `README.md` in sync: API table and code-structure section when endpoints or packages change. Record
+non-trivial schema/API decisions in `docs/design/`.

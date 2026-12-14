@@ -1,78 +1,88 @@
 ---
 name: new-entity
-description: Add a new entity end to end (migration, persistence adapter, BO, service, REST controller, error handlers, tests, README) following this project's conventions. Use when the user asks to add a new entity, resource, table or CRUD endpoints.
+description: Add a new entity end to end (migration, persistence adapter, BO, service, REST controller under /v1, tests, README) following this project's conventions. Use when the user asks to add a new entity, resource, table or CRUD endpoints.
 argument-hint: "<EntityName> <field:type> ... (e.g. Project name:string description:text?)"
 ---
 
 # Add a new entity
 
 Arguments: `$ARGUMENTS`: entity name, then fields as `name:type`, with `?` for optional
-(e.g. `Project name:string description:text?`). If fields, uniqueness or the URL path are not clear,
+(e.g. `Project name:string description:text?`). If fields, uniqueness or relationships are not clear,
 ask before writing code.
 
-Follow `CLAUDE.md`. Use the **`tenant` POC as the template for structure only**: open each tenant file
-named below and mirror it, renaming `Tenant`/`tenant` to the new entity. Don't invent new patterns.
-The new entity is independent of `tenant`: no foreign key to it, no `tenant_id` column, no imports from
-`*.tenant` packages. (If `tenant` has been deleted, use the entity CLAUDE.md names as the pattern.)
+Follow `CLAUDE.md`. Templates: **`fund`** for a standalone entity, **`fundtransaction`** for one with
+foreign keys and cross-entity rules. Open the template's file in each layer and mirror it. Don't copy
+`tenant` (POC). Don't invent new patterns.
 
 ## 0. Confirm the design first
 State back to the user, in a short table, before writing files:
-- Entity name `X`, table name (snake_case singular), URL path (`/<plural-kebab>`)
-- Fields: Java type, column type, nullable, max length, unique?
-- Which fields can be searched (`?field=` → `Ilike` contains search) and the default sort
-- Relationships to other (non-POC) entities, if any: foreign key column, `ON DELETE` behaviour, index
+- Entity name `X`, Java package `<feature>` (lower-case, no separators), table (snake_case singular),
+  URL `/v1/<plural-kebab>`
+- Fields: Java type, column type, nullable, max length, unique among live rows?
+- Whether it has `status` (ACTIVE/INACTIVE) like fund/investor
+- Relationships: FK columns, which entity, rules (referenced row must exist / be ACTIVE → 404 / 409),
+  whether deleting the referenced entity is blocked while live rows point to it (→ 409)
+- List filters (ids, FKs, enums, ranges) and sortable date fields (default sort is `createdTime` desc)
 
 Type mapping: `string` → `String`/`VARCHAR(255)`, `text` → `String`/`TEXT`, `long` → `Long`/`BIGINT`,
-`int` → `Integer`/`INTEGER`, `bool` → `Boolean`/`BOOLEAN`, `decimal` → `BigDecimal`/`NUMERIC(19,4)`,
-`date` → `LocalDate`/`DATE`, `instant` → `Instant`/`TIMESTAMPTZ`, `uuid` → `UUID`/`UUID`.
+`int` → `Integer`/`INTEGER`, `bool` → `Boolean`/`BOOLEAN`, `money` → `BigDecimal`/`NUMERIC(19,4)` (JSON
+string in the API), `date` → `LocalDate`/`DATE`, `instant` → `Instant`/`TIMESTAMPTZ`, `uuid` → `UUID`,
+`enum(A|B)` → Java enum in `domain.<feature>` / `VARCHAR(32) CHECK (... IN (...))`.
 
 ## 1. Migration
-`src/main/resources/db/migration/V<next>__create_<table>.sql`: next free number; never edit
-existing scripts. Always include `id BIGSERIAL PRIMARY KEY`, the fields, and
-`created_time`/`updated_time TIMESTAMPTZ NOT NULL DEFAULT now()`. Add `UNIQUE` where agreed and indexes
-for foreign keys and filtered/sorted columns.
+`V<next>__create_<table>.sql` (never edit existing ones). Always: `id BIGSERIAL PRIMARY KEY`,
+`created_time`/`updated_time TIMESTAMPTZ NOT NULL DEFAULT now()`, `deleted_time TIMESTAMPTZ`.
+Enums and status as `VARCHAR + CHECK`. Unique-among-live as `CREATE UNIQUE INDEX ... WHERE deleted_time IS NULL`.
+FKs `ON DELETE RESTRICT`. Indexes on FKs (with the main date column if useful), `created_time`,
+`updated_time` and every other sortable date. See `V2__create_fund.sql` / `V4__create_fund_transaction.sql`.
 
 ## 2. Domain (`com.ark.domain.<feature>`), plain Java only
-Mirror `domain/tenant/`:
-- `XBO` record (id, fields, createdTime, updatedTime) with `newX(...)` factory and `with…` copy methods.
-- `XNotFoundException(Long id)`; `DuplicateXException` only if something is unique.
+Mirror `domain/fund/` (and `domain/fundtransaction/` for enums with behaviour):
+- `XBO` record with `newX(...)` factory and `withDetails(...)`; `XFilterBO` (sets + `RangeBO`s, normalised
+  in the compact constructor); `XSortField` enum; any enums.
+- `XNotFoundException extends NotFoundException`; `DuplicateXException extends ConflictException` if unique.
+  Other conflicts/invalid input: throw `ConflictException` / `InvalidInputException` with a client-facing message.
 
 ## 3. Persistence adapter (`com.ark.adapter.persistence.<feature>`)
-Mirror `adapter/persistence/tenant/`:
-- `XEntity`: package-private `@MappedEntity("<table>")` record with `@DateCreated`/`@DateUpdated`.
-- `XJdbcRepository`: package-private, extends `PageableRepository`; derived query methods only
-  (`findBy…Ilike(String, Pageable)`, `existsBy…`, `existsBy…AndIdNotEqual`).
-- `XEntityMapper`: package-private static Entity ⇄ BO.
-- `XPersistenceAdapter`: **public interface**, BOs in and out.
-- `XPersistenceAdapterImpl`: package-private `@Singleton`; escape LIKE input; map SQLState `23505` to the
-  duplicate exception.
+Mirror `adapter/persistence/fund/`:
+- `XEntity`: package-private `@MappedEntity("<table>")` + `@Where("@.deleted_time IS NULL")` record,
+  `@DateCreated`/`@DateUpdated`, no `deletedTime` field.
+- `XJdbcRepository`: package-private, `PageableRepository` + `JpaSpecificationExecutor`; derived `existsBy…`
+  methods; `softDelete` `@Query` (see CLAUDE.md).
+- `XEntityMapper` (package-private), `XPersistenceAdapter` (public interface, BOs only),
+  `XPersistenceAdapterImpl` (package-private `@Singleton`): search chains `CriteriaSpecifications`
+  (`in`, `equalTo`, `inRange(..., toInclusive)`), sort via `pageable(...)`; map `SqlErrors.isUniqueViolation`
+  to the duplicate exception.
+- If other entities must not be deleted while this one references them, add `existsLiveBy<Parent>Id` and
+  call it from the parent's service `delete` (see `FundTransactionPersistenceAdapter`, `FundServiceImpl`).
 
 ## 4. Application (`com.ark.application.<feature>`)
-Mirror `application/tenant/`: `XService` interface (javadoc says which exceptions each method throws) and
-`XServiceImpl` (`@Singleton`, `@Transactional`, `readOnly = true` on reads). All business rules here.
+`XService` interface (javadoc lists the exceptions per method) and `XServiceImpl` (`@Singleton`,
+`@Transactional`, `readOnly = true` on reads). Check order: referenced rows exist (404) → status /
+conflicts (409) → value rules (400). See `FundTransactionServiceImpl.checkRules`.
 
-## 5. API (`com.ark.api.<feature>` and `com.ark.api.error`)
-Mirror `api/tenant/` and `api/error/`:
-- `CreateXRequest`, `UpdateXRequest`: `@Serdeable` records with validation matching the columns.
-- `XResponse`: `@Serdeable` record including `createdTime`, `updatedTime`.
-- `XApiMapper`: static BO → response and `PageBO` → `PageResponse`.
-- `XController`: `@Controller("/<plural>")`, `@ExecuteOn(BLOCKING)`, five endpoints with the status codes
-  from CLAUDE.md; list endpoint takes filters plus `page`/`size` with `@Min`/`@Max`.
-- `XNotFoundExceptionHandler` (404), `DuplicateXExceptionHandler` (409) using `ProblemResponses`.
+## 5. API (`com.ark.api.<feature>`)
+Mirror `api/fund/` (`api/fundtransaction/` for money and FKs):
+- `CreateXRequest` / `UpdateXRequest` (or one `XRequest` if identical), `@Serdeable` + validation.
+- `XResponse` with `createdTime`, `updatedTime` (never `deletedTime`).
+- `XSearchRequest` (`@Introspected`, `@QueryValue` fields, `sort`, `page`, `size` with `@Min`/`@Max`).
+- `XApiMapper`: BO ↔ request/response, `toFilter` (`RangeBO.of`), `toSort` (`SortApiMapper` + allowed-field
+  map + default `createdTime` desc), `toPage`.
+- `XController`: `@Controller("/v1/<plural>")`, `@ExecuteOn(BLOCKING)`, five endpoints; list takes
+  `@Valid @RequestBean XSearchRequest`. No new exception handlers needed.
 
 ## 6. Tests
-Mirror the tenant tests:
-- `src/test/java/com/ark/application/<feature>/InMemoryXPersistenceAdapter` +
-  `XServiceImplTest`: every business rule.
-- `src/test/java/com/ark/api/<feature>/XControllerTest`: every endpoint × status code, `Location`,
-  problem+json `detail`, pagination, search escaping, timestamps (millisecond precision). Clean the new
-  table in `@BeforeEach`; if it has a FK, delete child tables first.
+- `application/fakes/InMemoryXPersistenceAdapter` + `application/<feature>/XServiceImplTest`: every rule.
+- `api/<feature>/XControllerTest extends ApiTestSupport`: every endpoint × status code, `Location`,
+  problem+json text, soft delete (404 + row kept), each filter, each sort field, default sort, bad params → 400.
+  Add the table to `ApiTestSupport.cleanTables` (children before parents).
+- `api/SchemaConstraintsTest`: one case per new CHECK / FK / unique index.
 
 ## 7. Docs
-Update `README.md`: API table and the code-structure tree.
+`README.md` API table and code-structure tree; non-trivial decisions in `docs/design/`.
 
 ## 8. Verify (don't skip)
 1. `./gradlew test`: all green, including `ArchitectureTest`. If it fails, fix the code, never the rule.
-2. `docker compose up -d --wait && ./gradlew run`, then curl each endpoint once (201/200/204/400/404/409)
-   and check the new table with `docker exec arksaas-postgres psql -U arksaas -c '\d <table>'`.
+2. `docker compose up -d --wait && ./gradlew run`; curl each endpoint once (201/200/204/400/404/409), check
+   `\d <table>` with `docker exec arksaas-postgres psql -U arksaas`.
 3. Stop the app. Report what was added and the results.

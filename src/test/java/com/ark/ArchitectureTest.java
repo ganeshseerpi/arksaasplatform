@@ -72,11 +72,13 @@ class ArchitectureTest {
 
     // ---- Naming rules (see CLAUDE.md "Objects and naming") ----
 
+    /** Domain records/classes end in BO. Enums (Status, TransactionType, sort fields, ...) are value types and don't. */
     @Test
     void domainModelsEndWithBO() {
         classes().that().resideInAPackage("com.ark.domain..")
                 .and(HAND_WRITTEN)
                 .and().areNotAssignableTo(Exception.class)
+                .and().areNotEnums()
                 .should().haveSimpleNameEndingWith("BO")
                 .check(classes);
     }
@@ -119,9 +121,11 @@ class ArchitectureTest {
                 .check(classes);
     }
 
+    /** Feature packages only; shared helpers live in adapter.persistence.common (see below). */
     @Test
     void persistenceClassesFollowNaming() {
         classes().that().resideInAPackage("com.ark.adapter.persistence..")
+                .and().resideOutsideOfPackage("com.ark.adapter.persistence.common..")
                 .and(HAND_WRITTEN)
                 .should().haveSimpleNameEndingWith("PersistenceAdapter")
                 .orShould().haveSimpleNameEndingWith("PersistenceAdapterImpl")
@@ -134,9 +138,18 @@ class ArchitectureTest {
     @Test
     void persistenceInternalsArePackagePrivate() {
         classes().that().resideInAPackage("com.ark.adapter.persistence..")
+                .and().resideOutsideOfPackage("com.ark.adapter.persistence.common..")
                 .and(HAND_WRITTEN)
                 .and().haveSimpleNameNotEndingWith("PersistenceAdapter")
                 .should().notBePublic()
+                .check(classes);
+    }
+
+    /** Shared persistence helpers (criteria, SQL errors) are for adapters only. */
+    @Test
+    void persistenceHelpersStayInAdapter() {
+        noClasses().that().resideOutsideOfPackage("com.ark.adapter..")
+                .should().dependOnClassesThat().resideInAPackage("com.ark.adapter.persistence.common..")
                 .check(classes);
     }
 

@@ -27,58 +27,92 @@ What this does:
 Try it:
 
 ```bash
-curl -i -X POST localhost:8080/tenants -H 'Content-Type: application/json' -d '{"name":"acme"}'
-curl "localhost:8080/tenants?name=ac&page=0&size=20"
+curl -i -X POST localhost:8080/v1/funds -H 'Content-Type: application/json' -d '{"name":"Growth Fund I","baseCurrency":"USD"}'
+curl -i -X POST localhost:8080/v1/investors -H 'Content-Type: application/json' -d '{"name":"Jane Doe","email":"jane@example.com"}'
+curl -i -X POST localhost:8080/v1/fund-transactions -H 'Content-Type: application/json' \
+  -d '{"fundId":1,"investorId":1,"transactionType":"CONTRIBUTION","transactionDate":"2026-12-01","amount":"250000.00","currency":"USD"}'
+curl "localhost:8080/v1/fund-transactions?fundId=1&direction=CREDIT&sort=transactionDate,desc"
 curl localhost:8080/health
 ```
 
 ## API
 
+Design and rationale: [`docs/design/funds-investors-transactions.md`](docs/design/funds-investors-transactions.md).
+
+Every resource has the same five endpoints:
+
 | Endpoint | Success | Errors |
 |----------|---------|--------|
-| `POST /tenants` | **201** + `Location: /tenants/{id}` | 400 invalid body, 409 duplicate name |
-| `GET /tenants?name=&page=0&size=20` | **200**, one page sorted by name | 400 bad `page`/`size` |
-| `GET /tenants/{id}` | **200** | 404 |
-| `PUT /tenants/{id}` | **200** | 400, 404, 409 |
-| `DELETE /tenants/{id}` | **204** | 404 |
+| `POST /v1/{resource}` | **201** + `Location: /v1/{resource}/{id}` | 400 invalid body, 404 referenced fund/investor, 409 conflict |
+| `GET /v1/{resource}?filters&sort&page&size` | **200**, one page | 400 bad filter, sort or paging |
+| `GET /v1/{resource}/{id}` | **200** | 404 (missing or deleted) |
+| `PUT /v1/{resource}/{id}` | **200** (full replacement) | 400, 404, 409 |
+| `DELETE /v1/{resource}/{id}` | **204** (soft delete) | 404, 409 still has transactions |
 | `GET /health` | **200** `UP` (503 if the database is down) | |
 
-- `name` filters tenants whose name contains the text, ignoring case. `%` and `_` are matched literally.
-- `page` is zero-based; `size` is 1 to 100 (default 20).
-- Responses include `createdTime` (set once, on create) and `updatedTime` (set on create and on every
-  update), both in UTC ISO-8601.
+| Resource | Body fields | List filters | Sort fields |
+|----------|-------------|--------------|-------------|
+| `funds` | `name` (unique), `baseCurrency` (ISO 4217), `status` | `id`*, `status`, `createdFrom/To`, `updatedFrom/To` | `createdTime`, `updatedTime` |
+| `investors` | `name`, `email` (optional, unique), `status` | same as funds | `createdTime`, `updatedTime` |
+| `fund-transactions` | `fundId`, `investorId`, `transactionType`, `transactionDate`, `amount`, `currency` | `id`*, `fundId`, `investorId`, `transactionType`*, `direction`, `currency`, `amountMin/Max`, `dateFrom/To`, `createdFrom/To`, `updatedFrom/To` | `transactionDate`, `createdTime`, `updatedTime` |
+
+\* repeatable, e.g. `?id=1&id=2`.
+
+Rules worth knowing:
+
+- **Transaction types** and their direction: `CONTRIBUTION`, `INTEREST_INCOME` are `CREDIT`;
+  `DISTRIBUTION`, `GENERAL_EXPENSE`, `MANAGEMENT_FEE` are `DEBIT`. The server sets `direction`; clients
+  don't send it.
+- A transaction's `currency` must equal its fund's `baseCurrency` (400). The fund and investor must exist
+  (404) and be `ACTIVE` (409). A fund's currency can't change once it has transactions (409).
+- **Amounts** are JSON strings (`"250000.00"`, > 0, up to 4 decimals) and come back with 4 decimals.
+- **Soft delete**: `DELETE` hides the row (404 afterwards) but keeps it in the table. Funds and investors
+  with live transactions can't be deleted (409). Deleted names/emails can be reused.
+- **Status** `ACTIVE`/`INACTIVE` is a business state, separate from deletion. Default `ACTIVE`.
+- **Ranges**: timestamp `From` inclusive / `To` exclusive (ISO-8601, e.g. `2026-12-01T00:00:00Z`);
+  `dateFrom/dateTo` and `amountMin/amountMax` inclusive. From after to → 400.
+- **Sorting**: `sort=<field>[,asc|desc]`; default `createdTime` desc; ties broken by `id`.
+- **Paging**: `page` zero-based; `size` 1 to 100 (default 20). Response:
+  `{ "items": [...], "page", "size", "totalItems", "totalPages" }`.
 - Errors use [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) `application/problem+json`, for example:
 
   ```json
-  { "type": "about:blank", "status": 409, "title": "Conflict", "detail": "Tenant 'acme' already exists" }
+  { "type": "about:blank", "status": 409, "title": "Conflict", "detail": "Fund 'Growth Fund I' already exists" }
   ```
+
+The `/tenants` endpoints are a proof of concept and will be removed.
 
 ## Code structure
 
-Packages are organised by **layer first, then feature**:
+Packages are organised by **layer first, then feature** (`fund`, `investor`, `fundtransaction`, `tenant`):
 
 ```
 com.ark
-├── api/                      HTTP layer
-│   ├── common/               PageResponse
-│   ├── error/                domain exception → problem+json (404, 409)
-│   └── tenant/               TenantController, request/response objects, TenantApiMapper
-├── application/              use cases and business rules
-│   └── tenant/               TenantService (interface), TenantServiceImpl
-├── domain/                   business objects (BO suffix) and exceptions; plain Java
-│   ├── common/               PageBO, PageRequestBO
-│   └── tenant/               TenantBO, TenantNotFoundException, DuplicateTenantException
-└── adapter/                  database access only
-    └── persistence/tenant/   TenantPersistenceAdapter (interface), TenantPersistenceAdapterImpl,
-                              TenantEntity, TenantJdbcRepository, TenantEntityMapper
+├── api/                          HTTP layer
+│   ├── common/                   PageResponse, SortApiMapper
+│   ├── error/                    domain exception → problem+json (400, 404, 409)
+│   └── fund/                     FundController, Create/UpdateFundRequest, FundSearchRequest,
+│                                 FundResponse, FundApiMapper
+├── application/                  use cases and business rules
+│   └── fund/                     FundService (interface), FundServiceImpl
+├── domain/                       business objects (BO suffix), enums, exceptions; plain Java
+│   ├── common/                   PageBO, PageRequestBO, SortBO, RangeBO, Status, base exceptions
+│   └── fund/                     FundBO, FundFilterBO, FundSortField, FundNotFoundException, ...
+└── adapter/                      database access only
+    └── persistence/
+        ├── common/               CriteriaSpecifications, SqlErrors
+        └── fund/                 FundPersistenceAdapter (interface), FundPersistenceAdapterImpl,
+                                  FundEntity, FundJdbcRepository, FundEntityMapper
 ```
+
+(`investor` and `fundtransaction` follow the same shape in every layer.)
 
 How a request flows:
 
 ```
-TenantController ─▶ TenantService ─▶ TenantPersistenceAdapter ─▶ TenantJdbcRepository ─▶ Postgres
-   (api)            (interface)        (interface)                 (Micronaut Data)
-      request/response ⇄ BO                    BO ⇄ TenantEntity
+FundController ─▶ FundService ─▶ FundPersistenceAdapter ─▶ FundJdbcRepository ─▶ Postgres
+   (api)          (interface)      (interface)               (Micronaut Data)
+    request/response ⇄ BO                  BO ⇄ FundEntity
 ```
 
 Rules (checked by `ArchitectureTest`, so breaking them fails the build):
@@ -86,16 +120,15 @@ Rules (checked by `ArchitectureTest`, so breaking them fails the build):
 - `api` → `application` → `adapter`; every layer may use `domain`.
 - `api` never uses `adapter`; `adapter` never uses `application` or `api`; `domain` uses no other layer and
   no framework classes.
-- Callers use interfaces only (`TenantService`, `TenantPersistenceAdapter`), never `*Impl` classes.
-- `TenantEntity` and `TenantJdbcRepository` stay inside the adapter; the service only sees BOs.
+- Callers use interfaces only (`FundService`, `FundPersistenceAdapter`), never `*Impl` classes.
+- Entities and repositories stay inside the adapter; services only see BOs.
 
 Each layer has its own object types: `*Request`/`*Response` in `api`, `*BO` in `domain`, `*Entity` in
 `adapter`. Mappers convert between them at the layer boundary.
 
-**Adding a new feature** (for example `user`): create `domain/user`, `adapter/persistence/user`,
-`application/user` and `api/user` following the tenant files, plus a Flyway migration.
-The full conventions are in [`CLAUDE.md`](CLAUDE.md). With Claude Code, run
-`/new-entity User email:string displayName:string?` to scaffold one end to end.
+**Adding a new feature**: follow `fund` (or `fundtransaction` if it references other entities) in each
+layer, plus a Flyway migration. The full conventions are in [`CLAUDE.md`](CLAUDE.md). With Claude Code, run
+`/new-entity Project name:string description:text?` to scaffold one end to end.
 
 ## Local database
 
@@ -141,7 +174,7 @@ DB_URL=jdbc:postgresql://myhost:5432/mydb DB_USERNAME=me DB_PASSWORD=secret ./gr
 ## Database migrations
 
 Add new Flyway scripts to `src/main/resources/db/migration`, named
-`V<n>__<description>.sql` (for example `V2__add_users.sql`). They run
+`V<n>__<description>.sql` (for example `V5__create_project.sql`). They run
 automatically on startup. Never edit a migration after it has been applied.
 
 ## Tests
@@ -152,9 +185,10 @@ automatically on startup. Never edit a migration after it has been applied.
 
 | Test | What it covers | Needs Docker |
 |------|----------------|--------------|
-| `TenantServiceImplTest` | business rules, against an in-memory fake adapter | no |
-| `TenantControllerTest` | every endpoint and status code against a real Postgres | yes |
-| `ArchitectureTest` | the layer rules above | no |
+| `*ServiceImplTest` | business rules, against in-memory fake adapters | no |
+| `*ControllerTest` | every endpoint, status code, filter and sort against a real Postgres | yes |
+| `SchemaConstraintsTest` | the database's own constraints, with plain SQL | yes |
+| `ArchitectureTest` | the layer and naming rules above | no |
 
 Tests don't use the compose database. Micronaut Test Resources starts a
 throwaway PostgreSQL container for them, so Docker must be running.
