@@ -46,6 +46,13 @@ Design and rationale: [`docs/design/funds-investors-transactions.md`](docs/desig
 - After changing the API, run `./gradlew updateOpenApiSpec` and commit `docs/openapi.yml`
   (`OpenApiSpecTest` fails while it's out of date).
 
+**Postman:** import [`postman/arksaasplatform.postman_collection.json`](postman/arksaasplatform.postman_collection.json)
+(File → Import). It has 52 requests in folders (setup, funds, investors, fund transactions, reports,
+deletes), covering every endpoint and its error codes, each with tests. Run the whole collection with the
+Collection Runner, in order: requests save the ids they create for later ones, names and emails get a
+unique `runId`, and the last folder deletes what it created (soft delete, so the rows stay in the
+database). Change the `baseUrl` collection variable to target another host.
+
 Every resource has the same five endpoints:
 
 | Endpoint | Success | Errors |
