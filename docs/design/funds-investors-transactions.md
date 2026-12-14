@@ -74,7 +74,7 @@ Named `fund_transaction`, not `transaction` (SQL keyword; also avoids confusion 
 | transaction_type | VARCHAR(32) | NOT NULL, CHECK in the 5 types |
 | direction | VARCHAR(8) | NOT NULL, CHECK IN ('CREDIT','DEBIT'), must match the type (CHECK below) |
 | transaction_date | DATE | NOT NULL (business date the investor executed it) |
-| amount | NUMERIC(19,4) | NOT NULL, CHECK `amount > 0` |
+| amount | NUMERIC(19,2) | NOT NULL, CHECK `amount > 0` |
 | currency | CHAR(3) | NOT NULL |
 | created_time, updated_time | TIMESTAMPTZ | NOT NULL DEFAULT now() |
 | deleted_time | TIMESTAMPTZ | NULL |
@@ -195,7 +195,7 @@ CREATE TABLE fund_transaction (
                        ('CONTRIBUTION', 'INTEREST_INCOME', 'DISTRIBUTION', 'GENERAL_EXPENSE', 'MANAGEMENT_FEE')),
     direction        VARCHAR(8)    NOT NULL CHECK (direction IN ('CREDIT', 'DEBIT')),
     transaction_date DATE          NOT NULL,
-    amount           NUMERIC(19,4) NOT NULL CHECK (amount > 0),
+    amount           NUMERIC(19,2) NOT NULL CHECK (amount > 0),
     currency         CHAR(3)       NOT NULL,
     created_time     TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_time     TIMESTAMPTZ   NOT NULL DEFAULT now(),
@@ -263,7 +263,7 @@ Create / update request:
   "transactionDate": "2026-12-01", "amount": "250000.00", "currency": "USD" }
 ```
 - All fields required. `transactionType` one of the 5 types. `transactionDate` ISO date.
-  `amount` > 0, max 15 integer + 4 decimal digits. `currency` `^[A-Z]{3}$`.
+  `amount` > 0, max 15 integer + 2 decimal digits. `currency` `^[A-Z]{3}$`.
 - `direction` is **not** accepted in requests; the server derives it from `transactionType`.
 - `currency` is required (not defaulted from the fund) so a client can't silently book in the wrong
   currency; mismatch → 400.
@@ -271,7 +271,7 @@ Create / update request:
 Response:
 ```json
 { "id": 42, "fundId": 1, "investorId": 7, "transactionType": "CONTRIBUTION", "direction": "CREDIT",
-  "transactionDate": "2026-12-01", "amount": "250000.0000", "currency": "USD",
+  "transactionDate": "2026-12-01", "amount": "250000.00", "currency": "USD",
   "createdTime": "...", "updatedTime": "..." }
 ```
 - 404: fund or investor missing/deleted. 409: fund or investor INACTIVE. 400: currency ≠ fund currency.
@@ -281,7 +281,8 @@ Response:
 
 ### Shared conventions
 - **Amounts are JSON strings** (`"250000.00"`), parsed to `BigDecimal`: JSON numbers lose precision in
-  JavaScript clients. Responses always show 4 decimals (matches `NUMERIC(19,4)`).
+  JavaScript clients. Requests accept at most 2 decimals and responses
+  always show 2 (matches `NUMERIC(19,2)`), so nothing is rounded silently.
 - **Ranges:** `*From` inclusive, `*To` exclusive for timestamps (ISO-8601 instants, e.g.
   `2026-12-01T00:00:00Z`); `dateFrom`/`dateTo` both inclusive (ISO dates); `amountMin`/`amountMax`
   inclusive. `from > to` → 400.

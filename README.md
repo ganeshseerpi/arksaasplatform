@@ -65,7 +65,7 @@ Rules worth knowing:
   don't send it.
 - A transaction's `currency` must equal its fund's `baseCurrency` (400). The fund and investor must exist
   (404) and be `ACTIVE` (409). A fund's currency can't change once it has transactions (409).
-- **Amounts** are JSON strings (`"250000.00"`, > 0, up to 4 decimals) and come back with 4 decimals.
+- **Amounts** are JSON strings (`"250000.00"`, > 0, up to 2 decimals) and come back with 2 decimals.
 - **Soft delete**: `DELETE` hides the row (404 afterwards) but keeps it in the table. Funds and investors
   with live transactions can't be deleted (409). Deleted names/emails can be reused.
 - **Status** `ACTIVE`/`INACTIVE` is a business state, separate from deletion. Default `ACTIVE`.

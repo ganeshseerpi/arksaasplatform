@@ -73,7 +73,8 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
   resource's allowed-field map; unknown field/direction → 400. **Default: `createdTime` desc.** The adapter
   always adds `id` in the same direction as a tie-breaker.
 - **Money**: amounts are JSON **strings** (`"250000.00"`), validated with `@Pattern`, `BigDecimal` inside,
-  returned with the column's scale (`NUMERIC(19,4)` → 4 decimals).
+  accepted and returned with the column's scale: `NUMERIC(19,2)`, so at most 2 decimals in, always 2 out
+  (`"250000.50"`). Never accept more decimals than the column stores (no silent rounding).
 
 ## Database
 - Every table: `id BIGSERIAL PRIMARY KEY`, `created_time`, `updated_time` `TIMESTAMPTZ NOT NULL DEFAULT now()`

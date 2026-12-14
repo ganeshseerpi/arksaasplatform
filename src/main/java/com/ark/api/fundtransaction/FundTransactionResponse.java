@@ -7,7 +7,7 @@ import io.micronaut.serde.annotation.Serdeable;
 import java.time.Instant;
 import java.time.LocalDate;
 
-/** {@code amount} is a decimal string with 4 decimals, e.g. "250000.0000". */
+/** {@code amount} is a decimal string with 2 decimals, e.g. "250000.00". */
 @Serdeable
 public record FundTransactionResponse(
         Long id,

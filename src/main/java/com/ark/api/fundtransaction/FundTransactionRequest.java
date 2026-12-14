@@ -17,7 +17,7 @@ public record FundTransactionRequest(
         @NotNull Long investorId,
         @NotNull TransactionType transactionType,
         @NotNull LocalDate transactionDate,
-        @NotNull @Pattern(regexp = "^\\d{1,15}(\\.\\d{1,4})?$",
-                message = "must be a decimal string with up to 15 digits and 4 decimals, e.g. \"250000.00\"") String amount,
+        @NotNull @Pattern(regexp = "^\\d{1,15}(\\.\\d{1,2})?$",
+                message = "must be a decimal string with up to 15 digits and 2 decimals, e.g. \"250000.00\"") String amount,
         @NotNull @Pattern(regexp = "^[A-Z]{3}$", message = "must be a 3-letter ISO 4217 code, e.g. USD") String currency) {
 }

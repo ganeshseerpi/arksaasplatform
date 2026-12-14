@@ -49,6 +49,12 @@ class SchemaConstraintsTest extends ApiTestSupport {
     }
 
     @Test
+    void amountIsStoredWithTwoDecimals() {
+        sql(tx("CONTRIBUTION", "CREDIT", "1.005", "USD"));
+        assertEquals("1.01", queryValue("SELECT amount::text FROM fund_transaction WHERE amount <> 100"));
+    }
+
+    @Test
     void fundAndInvestorWithTransactionsCantBePhysicallyDeleted() {
         assertSqlState(RESTRICT_VIOLATION, "DELETE FROM fund WHERE id = 1");
         assertSqlState(RESTRICT_VIOLATION, "DELETE FROM investor WHERE id = 1");

@@ -31,7 +31,7 @@ class FundTransactionControllerTest extends ApiTestSupport {
     }
 
     @Test
-    void createReturns201WithDerivedDirectionAndFourDecimalAmount() {
+    void createReturns201WithDerivedDirectionAndTwoDecimalAmount() {
         HttpResponse<FundTransactionResponse> response = post("/v1/fund-transactions",
                 body(fundId, investorId, "CONTRIBUTION", "2026-12-01", "250000.5", "USD"), FundTransactionResponse.class);
 
@@ -41,7 +41,7 @@ class FundTransactionControllerTest extends ApiTestSupport {
         assertEquals(TransactionType.CONTRIBUTION, tx.transactionType());
         assertEquals(Direction.CREDIT, tx.direction());
         assertEquals(LocalDate.of(2026, 12, 1), tx.transactionDate());
-        assertEquals("250000.5000", tx.amount());
+        assertEquals("250000.50", tx.amount());
         assertEquals("USD", tx.currency());
         assertNotNull(tx.createdTime());
     }
@@ -57,7 +57,7 @@ class FundTransactionControllerTest extends ApiTestSupport {
     @Test
     void createValidatesBody() {
         assertProblem(error(() -> create("CONTRIBUTION", "-5", "USD")), HttpStatus.BAD_REQUEST, "amount");
-        assertProblem(error(() -> create("CONTRIBUTION", "1.23456", "USD")), HttpStatus.BAD_REQUEST, "amount");
+        assertProblem(error(() -> create("CONTRIBUTION", "1.234", "USD")), HttpStatus.BAD_REQUEST, "amount");
         assertProblem(error(() -> create("CONTRIBUTION", "0", "USD")), HttpStatus.BAD_REQUEST, "greater than 0");
         assertProblem(error(() -> create("CONTRIBUTION", "10", "usd")), HttpStatus.BAD_REQUEST, "ISO 4217");
         assertEquals(HttpStatus.BAD_REQUEST, error(() -> create("DISTRUBUTION", "10", "USD")).getStatus());
@@ -103,7 +103,7 @@ class FundTransactionControllerTest extends ApiTestSupport {
                 body(fundId, investorId, "DISTRIBUTION", "2026-12-05", "40", "USD"), FundTransactionResponse.class);
         assertEquals(TransactionType.DISTRIBUTION, updated.transactionType());
         assertEquals(Direction.DEBIT, updated.direction());
-        assertEquals("40.0000", updated.amount());
+        assertEquals("40.00", updated.amount());
         assertEquals(ms(tx.createdTime()), ms(updated.createdTime()));
         assertTrue(updated.updatedTime().isAfter(tx.updatedTime()));
 

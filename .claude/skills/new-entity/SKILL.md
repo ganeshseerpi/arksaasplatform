@@ -25,7 +25,7 @@ State back to the user, in a short table, before writing files:
 - List filters (ids, FKs, enums, ranges) and sortable date fields (default sort is `createdTime` desc)
 
 Type mapping: `string` → `String`/`VARCHAR(255)`, `text` → `String`/`TEXT`, `long` → `Long`/`BIGINT`,
-`int` → `Integer`/`INTEGER`, `bool` → `Boolean`/`BOOLEAN`, `money` → `BigDecimal`/`NUMERIC(19,4)` (JSON
+`int` → `Integer`/`INTEGER`, `bool` → `Boolean`/`BOOLEAN`, `money` → `BigDecimal`/`NUMERIC(19,2)` (JSON
 string in the API), `date` → `LocalDate`/`DATE`, `instant` → `Instant`/`TIMESTAMPTZ`, `uuid` → `UUID`,
 `enum(A|B)` → Java enum in `domain.<feature>` / `VARCHAR(32) CHECK (... IN (...))`.
 

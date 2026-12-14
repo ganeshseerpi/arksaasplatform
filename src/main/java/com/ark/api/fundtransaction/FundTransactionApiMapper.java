@@ -28,8 +28,8 @@ final class FundTransactionApiMapper {
     private static final SortBO<FundTransactionSortField> DEFAULT_SORT =
             new SortBO<>(FundTransactionSortField.CREATED_TIME, SortDirection.DESC);
 
-    /** Matches the NUMERIC(19,4) column. */
-    private static final int AMOUNT_SCALE = 4;
+    /** Matches the NUMERIC(19,2) column. */
+    private static final int AMOUNT_SCALE = 2;
 
     private FundTransactionApiMapper() {
     }

@@ -8,7 +8,7 @@ CREATE TABLE fund_transaction (
                        ('CONTRIBUTION', 'INTEREST_INCOME', 'DISTRIBUTION', 'GENERAL_EXPENSE', 'MANAGEMENT_FEE')),
     direction        VARCHAR(8)    NOT NULL CHECK (direction IN ('CREDIT', 'DEBIT')),
     transaction_date DATE          NOT NULL,
-    amount           NUMERIC(19,4) NOT NULL CHECK (amount > 0),
+    amount           NUMERIC(19,2) NOT NULL CHECK (amount > 0),
     currency         CHAR(3)       NOT NULL,
     created_time     TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_time     TIMESTAMPTZ   NOT NULL DEFAULT now(),
