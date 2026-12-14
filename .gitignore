@@ -16,3 +16,5 @@ build/
 .DS_Store
 # Claude Code: personal settings stay local
 .claude/settings.local.json
+# H2 file database, if DB_URL points at jdbc:h2:file:./data/...
+data/

@@ -25,7 +25,7 @@ import java.util.List;
 
 /**
  * Plain SQL through {@link JdbcOperations}, so the queries join the service's transaction. Aggregation,
- * filtering, ordering and paging all happen in Postgres; values are always bound as parameters.
+ * filtering, ordering and paging all happen in the database; values are always bound as parameters.
  */
 @Singleton
 class ReportPersistenceAdapterImpl implements ReportPersistenceAdapter {
@@ -108,13 +108,14 @@ class ReportPersistenceAdapterImpl implements ReportPersistenceAdapter {
     @Override
     public List<MonthlyTotalsBO> fundMonthlyTotals(Long fundId, LocalDate from, LocalDate to) {
         Sql sql = new Sql("""
-                SELECT date_trunc('month', t.transaction_date)::date AS month,
+                SELECT CAST(DATE_TRUNC('MONTH', t.transaction_date) AS DATE) AS month_start,
                        COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'CREDIT'), 0),
                        COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'DEBIT'), 0)
                 FROM fund_transaction t
                 WHERE t.deleted_time IS NULL AND t.fund_id = ?
                   AND t.transaction_date >= ? AND t.transaction_date <= ?
-                GROUP BY 1 ORDER BY 1""", fundId, from, to);
+                GROUP BY CAST(DATE_TRUNC('MONTH', t.transaction_date) AS DATE)
+                ORDER BY month_start""", fundId, from, to);
         return list(sql, rs -> new MonthlyTotalsBO(
                 YearMonth.from(rs.getObject(1, LocalDate.class)), rs.getBigDecimal(2), rs.getBigDecimal(3)));
     }
@@ -147,7 +148,7 @@ class ReportPersistenceAdapterImpl implements ReportPersistenceAdapter {
         // The window runs over the whole period before LIMIT/OFFSET apply, so every page's balances are right.
         Sql sql = new Sql("""
                 SELECT t.id, t.transaction_date, t.transaction_type, t.direction, t.amount,
-                       ?::numeric + SUM(%s) OVER (ORDER BY t.transaction_date, t.id) AS running_balance
+                       CAST(? AS NUMERIC(19,2)) + SUM(%s) OVER (ORDER BY t.transaction_date, t.id) AS running_balance
                 FROM fund_transaction t
                 WHERE t.deleted_time IS NULL AND t.fund_id = ? AND t.investor_id = ?
                   AND t.transaction_date >= ? AND t.transaction_date <= ?

@@ -17,11 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @MicronautTest(transactional = false)
 class SchemaConstraintsTest extends ApiTestSupport {
 
-    private static final String CHECK_VIOLATION = "23514";
-    private static final String FOREIGN_KEY_VIOLATION = "23503";
-    /** Postgres reports a blocked ON DELETE/UPDATE RESTRICT with its own code, not 23503. */
-    private static final String RESTRICT_VIOLATION = "23001";
-    private static final String UNIQUE_VIOLATION = "23505";
+    // H2 SQLStates.
+    private static final String CHECK_VIOLATION = "23513";
+    /** Inserting a row whose referenced (parent) row doesn't exist. */
+    private static final String FOREIGN_KEY_VIOLATION = "23506";
+    /** Deleting or updating a parent row that is still referenced (ON DELETE/UPDATE RESTRICT). */
+    private static final String RESTRICT_VIOLATION = "23503";
 
     @BeforeEach
     void seed() {
@@ -51,7 +52,7 @@ class SchemaConstraintsTest extends ApiTestSupport {
     @Test
     void amountIsStoredWithTwoDecimals() {
         sql(tx("CONTRIBUTION", "CREDIT", "1.005", "USD"));
-        assertEquals("1.01", queryValue("SELECT amount::text FROM fund_transaction WHERE amount <> 100"));
+        assertEquals("1.01", queryValue("SELECT CAST(amount AS VARCHAR) FROM fund_transaction WHERE amount <> 100"));
     }
 
     @Test
@@ -65,18 +66,8 @@ class SchemaConstraintsTest extends ApiTestSupport {
         assertSqlState(RESTRICT_VIOLATION, "UPDATE fund SET base_currency = 'EUR' WHERE id = 1");
     }
 
-    @Test
-    void namesAndEmailsAreUniqueAmongLiveRowsOnly() {
-        assertSqlState(UNIQUE_VIOLATION, "INSERT INTO fund (name, base_currency) VALUES ('Growth I', 'USD')");
-
-        sql("UPDATE fund SET deleted_time = now() WHERE id = 1",
-            "INSERT INTO fund (name, base_currency) VALUES ('Growth I', 'USD')");
-        assertEquals(2L, ((Number) queryValue("SELECT COUNT(*) FROM fund WHERE name = 'Growth I'")).longValue());
-
-        sql("INSERT INTO investor (name, email) VALUES ('A', 'a@example.com')");
-        assertSqlState(UNIQUE_VIOLATION, "INSERT INTO investor (name, email) VALUES ('B', 'a@example.com')");
-        sql("INSERT INTO investor (name) VALUES ('No email 1')", "INSERT INTO investor (name) VALUES ('No email 2')");
-    }
+    // Fund name / investor email uniqueness has no DB rule (H2 has no partial indexes): the services check it
+    // (FundServiceImplTest, InvestorServiceImplTest, and the 409 cases in the controller tests).
 
     @Test
     void statusAndCurrencyFormatAreChecked() {

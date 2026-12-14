@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Helpers for API tests running the full stack against the Test Resources Postgres. Subclasses add
+ * Helpers for API tests running the full stack against the in-memory H2 database. Subclasses add
  * {@code @MicronautTest(transactional = false)}. Every test starts with empty fund/investor/transaction tables.
  */
 public abstract class ApiTestSupport {
@@ -92,7 +92,7 @@ public abstract class ApiTestSupport {
         assertTrue(body.contains(text), () -> "expected '" + text + "' in " + body);
     }
 
-    /** Postgres keeps microseconds; Java's clock may have more. */
+    /** The database keeps microseconds; Java's clock may have more. */
     protected static Instant ms(Instant time) {
         return time.truncatedTo(ChronoUnit.MILLIS);
     }

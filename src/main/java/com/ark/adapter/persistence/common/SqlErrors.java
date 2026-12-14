@@ -2,7 +2,7 @@ package com.ark.adapter.persistence.common;
 
 import java.sql.SQLException;
 
-/** Recognises Postgres errors that adapters translate into domain exceptions. */
+/** Recognises database errors (SQLState) that adapters translate into domain exceptions. */
 public final class SqlErrors {
 
     private static final String UNIQUE_VIOLATION = "23505";

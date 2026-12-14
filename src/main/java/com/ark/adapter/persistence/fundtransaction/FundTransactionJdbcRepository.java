@@ -7,7 +7,7 @@ import io.micronaut.data.repository.PageableRepository;
 import io.micronaut.data.repository.jpa.JpaSpecificationExecutor;
 
 /** Generated queries see live transactions only (entity {@code @Where}); the {@code @Query} methods say otherwise. */
-@JdbcRepository(dialect = Dialect.POSTGRES)
+@JdbcRepository(dialect = Dialect.H2)
 interface FundTransactionJdbcRepository
         extends PageableRepository<FundTransactionEntity, Long>, JpaSpecificationExecutor<FundTransactionEntity> {
 
@@ -20,6 +20,6 @@ interface FundTransactionJdbcRepository
     long countIncludingDeletedByFundId(Long fundId);
 
     /** @return 1 if a live transaction was soft-deleted, 0 if none matched */
-    @Query("UPDATE fund_transaction SET deleted_time = now(), updated_time = now() WHERE id = :id AND deleted_time IS NULL")
+    @Query("UPDATE fund_transaction SET deleted_time = CURRENT_TIMESTAMP, updated_time = CURRENT_TIMESTAMP WHERE id = :id AND deleted_time IS NULL")
     long softDelete(Long id);
 }

@@ -1,28 +1,24 @@
 # arksaasplatform
 
-Micronaut 5 service backed by PostgreSQL.
+Micronaut 5 service backed by an in-memory H2 database.
 
 ## Prerequisites
 
 - **JDK 25**
-- **Docker** with Compose v2 (Docker Desktop is fine)
+
+No database to install: H2 runs inside the app.
 
 Gradle comes with the repo through `./gradlew`, so you don't need to install it.
 
 ## Quick start
 
 ```bash
-docker compose up -d --wait && ./gradlew run
+./gradlew run
 ```
 
-What this does:
-
-1. `docker compose up -d --wait` starts PostgreSQL 17 in the background and
-   waits until its healthcheck passes, so the database accepts connections
-   before the app starts.
-2. `./gradlew run` starts the app on <http://localhost:8080> using the `dev`
-   environment. Flyway applies the migrations in
-   `src/main/resources/db/migration` on startup.
+This starts the app on <http://localhost:8080> using the `dev` environment. H2 creates the database in
+memory and Flyway applies the migrations in `src/main/resources/db/migration` on startup. The data lives
+only as long as the app: every restart begins with empty tables.
 
 Try it:
 
@@ -139,7 +135,7 @@ or repository; `ReportPersistenceAdapterImpl` runs aggregate SQL through `JdbcOp
 How a request flows:
 
 ```
-FundController ─▶ FundService ─▶ FundPersistenceAdapter ─▶ FundJdbcRepository ─▶ Postgres
+FundController ─▶ FundService ─▶ FundPersistenceAdapter ─▶ FundJdbcRepository ─▶ H2
    (api)          (interface)      (interface)               (Micronaut Data)
     request/response ⇄ BO                  BO ⇄ FundEntity
 ```
@@ -159,43 +155,29 @@ Each layer has its own object types: `*Request`/`*Response` in `api`, `*BO` in `
 layer, plus a Flyway migration. The full conventions are in [`CLAUDE.md`](CLAUDE.md). With Claude Code, run
 `/new-entity Project name:string description:text?` to scaffold one end to end.
 
-## Local database
+## Database
 
 | Setting  | Value                                   |
 |----------|-----------------------------------------|
-| Host     | `localhost:5432`                        |
-| Database | `arksaas`                               |
-| User     | `arksaas`                               |
-| Password | `arksaas`                               |
-| JDBC URL | `jdbc:postgresql://localhost:5432/arksaas` |
+| Engine   | H2, in memory, inside the app's JVM     |
+| JDBC URL | `jdbc:h2:mem:arksaas;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1` |
+| User     | `sa` (no password)                      |
 
-Common commands:
-
-```bash
-docker compose ps                                     # status
-docker compose logs -f postgres                       # logs
-docker exec -it arksaas-postgres psql -U arksaas      # psql shell
-docker compose stop                                   # stop, keep data
-docker compose down                                   # remove container, keep data
-docker compose down -v                                # remove container AND data
-```
-
-Data persists in the `pgdata` Docker volume across restarts.
+`DB_CLOSE_DELAY=-1` keeps the database alive while the app runs; it is gone when the app stops.
 
 ## Configuration
 
 | File | Purpose |
 |------|---------|
-| `docker-compose.yml` | Local PostgreSQL with a healthcheck |
-| `src/main/resources/application.properties` | Shared settings (dialect, driver, Flyway) |
-| `src/main/resources/application-dev.properties` | Local datasource URL and credentials; `/health` details |
+| `src/main/resources/application.properties` | Datasource (H2 URL, credentials, dialect, driver), Flyway |
+| `src/main/resources/application-dev.properties` | `/health` details (local only) |
 | `openapi.properties` | OpenAPI generation (read at compile time): Swagger UI, spec file name |
 
-`./gradlew run` sets `MICRONAUT_ENVIRONMENTS=dev` (see `build.gradle`). To point
-at another database, set environment variables:
+`./gradlew run` sets `MICRONAUT_ENVIRONMENTS=dev` (see `build.gradle`). To keep the data between runs,
+point H2 at a file instead with environment variables:
 
 ```bash
-DB_URL=jdbc:postgresql://myhost:5432/mydb DB_USERNAME=me DB_PASSWORD=secret ./gradlew run
+DB_URL='jdbc:h2:file:./data/arksaas;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH' ./gradlew run
 ```
 
 **Running from IntelliJ:** add the environment variable
@@ -205,7 +187,8 @@ DB_URL=jdbc:postgresql://myhost:5432/mydb DB_USERNAME=me DB_PASSWORD=secret ./gr
 
 Add new Flyway scripts to `src/main/resources/db/migration`, named
 `V<n>__<description>.sql` (for example `V4__create_project.sql`). They run
-automatically on startup. Never edit a migration after it has been applied.
+automatically on startup. Never edit a migration after it has been applied to a database that keeps
+its data (a file database or a deployed one).
 
 ## Tests
 
@@ -213,29 +196,27 @@ automatically on startup. Never edit a migration after it has been applied.
 ./gradlew test
 ```
 
-| Test | What it covers | Needs Docker |
-|------|----------------|--------------|
-| `*ServiceImplTest` | business rules, against in-memory fake adapters | no |
-| `*ControllerTest` | every endpoint, status code, filter and sort against a real Postgres | yes |
-| `SchemaConstraintsTest` | the database's own constraints, with plain SQL | yes |
-| `OpenApiSpecTest` | spec and Swagger UI are served; `docs/openapi.yml` is up to date | yes |
-| `ArchitectureTest` | the layer and naming rules above | no |
+| Test | What it covers |
+|------|----------------|
+| `*ServiceImplTest` | business rules, against in-memory fake adapters |
+| `*ControllerTest` | every endpoint, status code, filter and sort against the H2 database |
+| `SchemaConstraintsTest` | the database's own constraints, with plain SQL |
+| `OpenApiSpecTest` | spec and Swagger UI are served; `docs/openapi.yml` is up to date |
+| `ArchitectureTest` | the layer and naming rules above |
 
-Tests don't use the compose database. Micronaut Test Resources starts a
-throwaway PostgreSQL container for them, so Docker must be running.
+Tests run against their own in-memory H2 database; nothing needs to be running.
 
 ## Troubleshooting
 
-- **Port 5432 already in use:** another Postgres is running. Find it with
-  `lsof -i :5432` and stop it, or change the host port in `docker-compose.yml`
-  (for example `"5433:5432"`) and set `DB_URL` to match.
-- **`--wait` hangs or fails:** check `docker compose logs postgres`.
-- **Flyway checksum mismatch after editing a migration:** reset the local
-  database with `docker compose down -v`, then start again.
+- **Port 8080 already in use:** find the process with `lsof -i :8080` and stop it.
+- **Flyway checksum mismatch after editing a migration:** only possible with a file database
+  (`DB_URL=jdbc:h2:file:…`); delete its files (e.g. `./data/arksaas.mv.db`) and start again.
+- **`docs/openapi.yml is stale` after an incremental build:** regenerate from a clean build:
+  `./gradlew clean updateOpenApiSpec`.
 
 ## References
 
 - [Micronaut User Guide](https://docs.micronaut.io/5.2.10/guide/index.html)
 - [Micronaut Data JDBC](https://micronaut-projects.github.io/micronaut-data/latest/guide/index.html#jdbc)
 - [Micronaut Flyway](https://micronaut-projects.github.io/micronaut-flyway/latest/guide/index.html)
-- [Micronaut Test Resources](https://micronaut-projects.github.io/micronaut-test-resources/latest/guide/)
+- [H2 Database](https://h2database.com/html/main.html)

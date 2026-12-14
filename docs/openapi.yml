@@ -1106,6 +1106,7 @@ components:
           nullable: true
           allOf:
           - $ref: "#/components/schemas/Status"
+      description: '`status` defaults to ACTIVE.'
     CreateInvestorRequest:
       required:
       - name
@@ -1126,6 +1127,7 @@ components:
           nullable: true
           allOf:
           - $ref: "#/components/schemas/Status"
+      description: '`email` optional; `status` defaults to ACTIVE.'
     Direction:
       type: string
       description: Derived from transactionType
@@ -1183,6 +1185,8 @@ components:
         transactionCount:
           type: integer
           format: int64
+      description: "One fund's totals for the period, as decimal strings in the fund's\
+        \ currency."
     FundMonthlyFlowsResponse:
       required:
       - currency
@@ -1269,6 +1273,9 @@ components:
           description: Must equal the fund base currency
           example: USD
           x-pattern-message: "must be a 3-letter ISO 4217 code, e.g. USD"
+      description: "Body of create and update (full replacement): every field required.\
+        \ `amount` is a decimal string, e.g. \"250000.00\", greater than 0. `direction`\
+        \ is not accepted: it comes from the type."
     FundTransactionResponse:
       required:
       - amount
@@ -1313,6 +1320,8 @@ components:
         updatedTime:
           type: string
           format: date-time
+      description: "`amount` is a decimal string with 2 decimals, e.g. \"250000.00\"\
+        ."
     InvestorBalanceResponse:
       required:
       - balance
@@ -1342,6 +1351,8 @@ components:
         lastActivityDate:
           type: string
           format: date
+      description: "An investor's net position (credits - debits) in one fund, in\
+        \ the fund's currency."
     InvestorResponse:
       required:
       - createdTime
@@ -1445,6 +1456,8 @@ components:
         cumulativeNet:
           type: string
           example: "250000.00"
+      description: One month of a fund's flows. `cumulativeNet` is the net since the
+        fund's first transaction.
     PageResponse_FundActivityResponse_:
       required:
       - items
@@ -1650,13 +1663,17 @@ components:
         runningBalance:
           type: string
           example: "250000.00"
+      description: "One transaction on a statement, with the investor's balance in\
+        \ the fund after it."
     Status:
       type: string
+      description: Business state of a fund or investor. Separate from soft deletion.
       enum:
       - ACTIVE
       - INACTIVE
     TransactionType:
       type: string
+      description: What a fund transaction is. Each type has a fixed Direction.
       enum:
       - CONTRIBUTION
       - INTEREST_INCOME
@@ -1683,6 +1700,7 @@ components:
           x-pattern-message: "must be a 3-letter ISO 4217 code, e.g. USD"
         status:
           $ref: "#/components/schemas/Status"
+      description: "Full replacement: every field is required."
     UpdateInvestorRequest:
       required:
       - name
@@ -1702,3 +1720,5 @@ components:
           example: jane@example.com
         status:
           $ref: "#/components/schemas/Status"
+      description: "Full replacement: `name` and `status` required; omitting `email`\
+        \ clears it."

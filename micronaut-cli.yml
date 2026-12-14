@@ -3,4 +3,4 @@ defaultPackage: com.ark
 testFramework: junit
 sourceLanguage: java
 buildTool: gradle
-features: [app-name, data, data-jdbc, flyway, gitignore, gradle, http-client-test, java, java-application, jdbc-hikari, junit, logback, micronaut-aot, micronaut-build, micronaut-configuration-validation-gradle-plugin, micronaut-http-validation, netty-server, postgres, properties, readme, serialization-jackson, shade, static-resources, test-resources]
+features: [app-name, data, data-jdbc, flyway, gitignore, gradle, http-client-test, java, java-application, jdbc-hikari, junit, logback, micronaut-aot, micronaut-build, micronaut-configuration-validation-gradle-plugin, micronaut-http-validation, netty-server, h2, properties, readme, serialization-jackson, shade, static-resources]

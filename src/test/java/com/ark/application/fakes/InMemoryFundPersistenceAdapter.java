@@ -45,7 +45,7 @@ public class InMemoryFundPersistenceAdapter implements FundPersistenceAdapter {
         return live.values().stream().anyMatch(f -> f.name().equals(name) && !f.id().equals(excludedId));
     }
 
-    /** Search is plain delegation in the service; it's covered by the API tests against Postgres. */
+    /** Search is plain delegation in the service; it's covered by the API tests against H2. */
     @Override
     public PageBO<FundBO> search(FundFilterBO filter, SortBO<FundSortField> sort, PageRequestBO page) {
         throw new UnsupportedOperationException("covered by FundControllerTest");
