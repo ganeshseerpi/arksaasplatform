@@ -13,6 +13,8 @@ tags:
   description: Investors with an optional unique email
 - name: Fund transactions
   description: Money an investor moves into or out of a fund
+- name: Reports
+  description: Read-only totals and balances by transaction date
 paths:
   /v1/fund-transactions:
     get:
@@ -453,6 +455,63 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /v1/funds/{fundId}/monthly-flows:
+    get:
+      tags:
+      - Reports
+      summary: A fund's monthly flows with a cumulative total
+      description: "Credits, debits and net flow per month, plus the cumulative net\
+        \ since the fund's first transaction. Every month in the range is returned,\
+        \ with zeros when there was no activity."
+      operationId: getFundMonthlyFlows
+      parameters:
+      - name: fundId
+        in: path
+        description: Fund id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: from
+        in: query
+        description: "First month (inclusive), YYYY-MM"
+        required: true
+        explode: false
+        schema:
+          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          type: string
+          x-pattern-message: "must be a month as YYYY-MM, e.g. 2026-01"
+        example: 2026-01
+      - name: to
+        in: query
+        description: "Last month (inclusive), YYYY-MM; at most 120 months after from"
+        required: true
+        explode: false
+        schema:
+          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          type: string
+          x-pattern-message: "must be a month as YYYY-MM, e.g. 2026-01"
+        example: 2026-12
+      responses:
+        "200":
+          description: The fund's monthly flows
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FundMonthlyFlowsResponse"
+        "400":
+          description: "Missing or invalid months, from after to, or more than 120\
+            \ months"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: "No such fund, or it was deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /v1/funds/{id}:
     get:
       tags:
@@ -795,6 +854,235 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /v1/investors/{investorId}/statement:
+    get:
+      tags:
+      - Reports
+      summary: An investor's statement for one fund
+      description: "Opening balance, the period's transactions with a running balance\
+        \ (ordered by date, then id), totals and closing balance. Totals cover the\
+        \ whole period; lines are paginated."
+      operationId: getInvestorStatement
+      parameters:
+      - name: investorId
+        in: path
+        description: Investor id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: fundId
+        in: query
+        description: "The fund (statements are per fund, so one currency)"
+        required: true
+        explode: false
+        schema:
+          type: integer
+          format: int64
+      - name: dateFrom
+        in: query
+        description: "First transaction date (inclusive), e.g. 2026-12-01"
+        required: true
+        explode: false
+        schema:
+          type: string
+          format: date
+      - name: dateTo
+        in: query
+        description: "Last transaction date (inclusive), e.g. 2026-12-31"
+        required: true
+        explode: false
+        schema:
+          type: string
+          format: date
+      - name: page
+        in: query
+        description: Zero-based page number
+        explode: false
+        schema:
+          minimum: 0
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        description: "Page size, 1 to 100"
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          description: The statement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvestorStatementResponse"
+        "400":
+          description: "Missing fundId or dates, dateFrom after dateTo, or bad paging"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: "No such investor or fund, or it was deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /v1/reports/fund-activity:
+    get:
+      tags:
+      - Reports
+      summary: Fund activity for a period
+      description: "Totals per transaction type, credits, debits and net flow for\
+        \ every fund in the period, including funds without activity. Ordered by fund\
+        \ name."
+      operationId: getFundActivityReport
+      parameters:
+      - name: dateFrom
+        in: query
+        description: "First transaction date of the period (inclusive), e.g. 2026-01-01"
+        required: true
+        explode: false
+        schema:
+          type: string
+          format: date
+      - name: dateTo
+        in: query
+        description: "Last transaction date of the period (inclusive), e.g. 2026-12-31"
+        required: true
+        explode: false
+        schema:
+          type: string
+          format: date
+      - name: fundId
+        in: query
+        description: Only these funds; repeat the parameter for several
+        explode: true
+        schema:
+          type: array
+          nullable: true
+          items:
+            type: integer
+            format: int64
+      - name: status
+        in: query
+        description: Only funds with this status
+        explode: false
+        schema:
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/Status"
+      - name: page
+        in: query
+        description: Zero-based page number
+        explode: false
+        schema:
+          minimum: 0
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        description: "Page size, 1 to 100"
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          description: One page of funds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponse_FundActivityResponse_"
+        "400":
+          description: "Missing or invalid dates, filters or paging"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /v1/reports/investor-balances:
+    get:
+      tags:
+      - Reports
+      summary: Investor balances as of a date
+      description: "Net position (credits - debits) of each investor in each fund,\
+        \ from transactions dated on or before asOf. One row per investor and fund,\
+        \ never summed across currencies. Ordered by investor name, then fund name."
+      operationId: getInvestorBalancesReport
+      parameters:
+      - name: asOf
+        in: query
+        description: "Include transactions dated on or before this date. Default:\
+          \ today (UTC)"
+        explode: false
+        schema:
+          type: string
+          format: date
+          nullable: true
+      - name: investorId
+        in: query
+        description: Only this investor
+        explode: false
+        schema:
+          type: integer
+          format: int64
+          nullable: true
+      - name: fundId
+        in: query
+        description: Only this fund
+        explode: false
+        schema:
+          type: integer
+          format: int64
+          nullable: true
+      - name: includeZero
+        in: query
+        description: Also return positions that net to 0
+        explode: false
+        schema:
+          type: boolean
+          default: false
+      - name: page
+        in: query
+        description: Zero-based page number
+        explode: false
+        schema:
+          minimum: 0
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        description: "Page size, 1 to 100"
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          description: One page of balances
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponse_InvestorBalanceResponse_"
+        "400":
+          description: "Invalid date, filter or paging"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   schemas:
     CreateFundRequest:
@@ -818,7 +1106,6 @@ components:
           nullable: true
           allOf:
           - $ref: "#/components/schemas/Status"
-      description: '`status` defaults to ACTIVE.'
     CreateInvestorRequest:
       required:
       - name
@@ -839,13 +1126,89 @@ components:
           nullable: true
           allOf:
           - $ref: "#/components/schemas/Status"
-      description: '`email` optional; `status` defaults to ACTIVE.'
     Direction:
       type: string
       description: Derived from transactionType
       enum:
       - CREDIT
       - DEBIT
+    FundActivityResponse:
+      required:
+      - contributions
+      - currency
+      - distributions
+      - fundId
+      - fundName
+      - generalExpenses
+      - interestIncome
+      - managementFees
+      - netFlow
+      - totalCredits
+      - totalDebits
+      - transactionCount
+      type: object
+      properties:
+        fundId:
+          type: integer
+          format: int64
+        fundName:
+          type: string
+        currency:
+          type: string
+        contributions:
+          type: string
+          example: "250000.00"
+        interestIncome:
+          type: string
+          example: "250000.00"
+        distributions:
+          type: string
+          example: "250000.00"
+        generalExpenses:
+          type: string
+          example: "250000.00"
+        managementFees:
+          type: string
+          example: "250000.00"
+        totalCredits:
+          type: string
+          example: "250000.00"
+        totalDebits:
+          type: string
+          example: "250000.00"
+        netFlow:
+          type: string
+          description: totalCredits - totalDebits
+          example: "196400.00"
+        transactionCount:
+          type: integer
+          format: int64
+    FundMonthlyFlowsResponse:
+      required:
+      - currency
+      - fundId
+      - fundName
+      - months
+      - openingCumulative
+      type: object
+      properties:
+        fundId:
+          type: integer
+          format: int64
+        fundName:
+          type: string
+        currency:
+          type: string
+        openingCumulative:
+          type: string
+          description: Net of all transactions before the first month
+          example: "120000.00"
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthlyFlowResponse"
+      description: A fund's flows per month; months without activity are included
+        with zeros.
     FundResponse:
       required:
       - baseCurrency
@@ -906,9 +1269,6 @@ components:
           description: Must equal the fund base currency
           example: USD
           x-pattern-message: "must be a 3-letter ISO 4217 code, e.g. USD"
-      description: "Body of create and update (full replacement): every field required.\
-        \ `amount` is a decimal string, e.g. \"250000.00\", greater than 0. `direction`\
-        \ is not accepted: it comes from the type."
     FundTransactionResponse:
       required:
       - amount
@@ -953,8 +1313,35 @@ components:
         updatedTime:
           type: string
           format: date-time
-      description: "`amount` is a decimal string with 2 decimals, e.g. \"250000.00\"\
-        ."
+    InvestorBalanceResponse:
+      required:
+      - balance
+      - currency
+      - fundId
+      - fundName
+      - investorId
+      - investorName
+      - lastActivityDate
+      type: object
+      properties:
+        investorId:
+          type: integer
+          format: int64
+        investorName:
+          type: string
+        fundId:
+          type: integer
+          format: int64
+        fundName:
+          type: string
+        currency:
+          type: string
+        balance:
+          type: string
+          example: "250000.00"
+        lastActivityDate:
+          type: string
+          format: date
     InvestorResponse:
       required:
       - createdTime
@@ -980,6 +1367,111 @@ components:
         updatedTime:
           type: string
           format: date-time
+    InvestorStatementResponse:
+      required:
+      - closingBalance
+      - currency
+      - dateFrom
+      - dateTo
+      - fundId
+      - fundName
+      - investorId
+      - investorName
+      - lines
+      - openingBalance
+      - totalCredits
+      - totalDebits
+      type: object
+      properties:
+        investorId:
+          type: integer
+          format: int64
+        investorName:
+          type: string
+        fundId:
+          type: integer
+          format: int64
+        fundName:
+          type: string
+        currency:
+          type: string
+        dateFrom:
+          type: string
+          format: date
+        dateTo:
+          type: string
+          format: date
+        openingBalance:
+          type: string
+          description: Net of all earlier transactions
+          example: "500000.00"
+        totalCredits:
+          type: string
+          example: "250000.00"
+        totalDebits:
+          type: string
+          example: "250000.00"
+        closingBalance:
+          type: string
+          description: openingBalance + totalCredits - totalDebits
+          example: "748749.50"
+        lines:
+          $ref: "#/components/schemas/PageResponse_StatementLineResponse_"
+      description: "An investor's activity in one fund. Opening, totals and closing\
+        \ cover the whole period; `lines` is one page of it, ordered by transaction\
+        \ date then id."
+    MonthlyFlowResponse:
+      required:
+      - credits
+      - cumulativeNet
+      - debits
+      - month
+      - netFlow
+      type: object
+      properties:
+        month:
+          type: string
+          description: YYYY-MM
+          example: 2026-01
+        credits:
+          type: string
+          example: "250000.00"
+        debits:
+          type: string
+          example: "250000.00"
+        netFlow:
+          type: string
+          example: "250000.00"
+        cumulativeNet:
+          type: string
+          example: "250000.00"
+    PageResponse_FundActivityResponse_:
+      required:
+      - items
+      - page
+      - size
+      - totalItems
+      - totalPages
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FundActivityResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+      description: "One page of a list. `items` is always present, as `[]` when empty\
+        \ (Micronaut Serde leaves out empty collections unless told otherwise)."
     PageResponse_FundResponse_:
       required:
       - items
@@ -1005,6 +1497,8 @@ components:
         totalPages:
           type: integer
           format: int32
+      description: "One page of a list. `items` is always present, as `[]` when empty\
+        \ (Micronaut Serde leaves out empty collections unless told otherwise)."
     PageResponse_FundTransactionResponse_:
       required:
       - items
@@ -1030,6 +1524,35 @@ components:
         totalPages:
           type: integer
           format: int32
+      description: "One page of a list. `items` is always present, as `[]` when empty\
+        \ (Micronaut Serde leaves out empty collections unless told otherwise)."
+    PageResponse_InvestorBalanceResponse_:
+      required:
+      - items
+      - page
+      - size
+      - totalItems
+      - totalPages
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvestorBalanceResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+      description: "One page of a list. `items` is always present, as `[]` when empty\
+        \ (Micronaut Serde leaves out empty collections unless told otherwise)."
     PageResponse_InvestorResponse_:
       required:
       - items
@@ -1055,6 +1578,35 @@ components:
         totalPages:
           type: integer
           format: int32
+      description: "One page of a list. `items` is always present, as `[]` when empty\
+        \ (Micronaut Serde leaves out empty collections unless told otherwise)."
+    PageResponse_StatementLineResponse_:
+      required:
+      - items
+      - page
+      - size
+      - totalItems
+      - totalPages
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementLineResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+      description: "One page of a list. `items` is always present, as `[]` when empty\
+        \ (Micronaut Serde leaves out empty collections unless told otherwise)."
     Problem:
       type: object
       properties:
@@ -1072,15 +1624,39 @@ components:
           type: string
           example: Fund 'Growth Fund I' already exists
       description: RFC 7807 error. `detail` is a client-facing explanation.
+    StatementLineResponse:
+      required:
+      - amount
+      - direction
+      - runningBalance
+      - transactionDate
+      - transactionId
+      - transactionType
+      type: object
+      properties:
+        transactionId:
+          type: integer
+          format: int64
+        transactionDate:
+          type: string
+          format: date
+        transactionType:
+          $ref: "#/components/schemas/TransactionType"
+        direction:
+          $ref: "#/components/schemas/Direction"
+        amount:
+          type: string
+          example: "250000.00"
+        runningBalance:
+          type: string
+          example: "250000.00"
     Status:
       type: string
-      description: Business state of a fund or investor. Separate from soft deletion.
       enum:
       - ACTIVE
       - INACTIVE
     TransactionType:
       type: string
-      description: What a fund transaction is. Each type has a fixed Direction.
       enum:
       - CONTRIBUTION
       - INTEREST_INCOME
@@ -1107,7 +1683,6 @@ components:
           x-pattern-message: "must be a 3-letter ISO 4217 code, e.g. USD"
         status:
           $ref: "#/components/schemas/Status"
-      description: "Full replacement: every field is required."
     UpdateInvestorRequest:
       required:
       - name
@@ -1127,5 +1702,3 @@ components:
           example: jane@example.com
         status:
           $ref: "#/components/schemas/Status"
-      description: "Full replacement: `name` and `status` required; omitting `email`\
-        \ clears it."

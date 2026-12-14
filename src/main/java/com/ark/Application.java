@@ -15,7 +15,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
         tags = {
                 @Tag(name = "Funds", description = "Funds with a base currency and ACTIVE/INACTIVE status"),
                 @Tag(name = "Investors", description = "Investors with an optional unique email"),
-                @Tag(name = "Fund transactions", description = "Money an investor moves into or out of a fund")
+                @Tag(name = "Fund transactions", description = "Money an investor moves into or out of a fund"),
+                @Tag(name = "Reports", description = "Read-only totals and balances by transaction date")
         })
 public class Application {
 

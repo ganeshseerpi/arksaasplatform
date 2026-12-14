@@ -1,5 +1,6 @@
 package com.ark.api.fundtransaction;
 
+import com.ark.api.common.MoneyApiMapper;
 import com.ark.api.common.PageResponse;
 import com.ark.api.common.SortApiMapper;
 import com.ark.domain.common.PageBO;
@@ -12,7 +13,6 @@ import com.ark.domain.fundtransaction.FundTransactionFilterBO;
 import com.ark.domain.fundtransaction.FundTransactionSortField;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -28,9 +28,6 @@ final class FundTransactionApiMapper {
     private static final SortBO<FundTransactionSortField> DEFAULT_SORT =
             new SortBO<>(FundTransactionSortField.CREATED_TIME, SortDirection.DESC);
 
-    /** Matches the NUMERIC(19,2) column. */
-    private static final int AMOUNT_SCALE = 2;
-
     private FundTransactionApiMapper() {
     }
 
@@ -42,7 +39,7 @@ final class FundTransactionApiMapper {
 
     static FundTransactionResponse toResponse(FundTransactionBO bo) {
         return new FundTransactionResponse(bo.id(), bo.fundId(), bo.investorId(), bo.transactionType(), bo.direction(),
-                bo.transactionDate(), bo.amount().setScale(AMOUNT_SCALE, RoundingMode.HALF_EVEN).toPlainString(),
+                bo.transactionDate(), MoneyApiMapper.format(bo.amount()),
                 bo.currency(), bo.createdTime(), bo.updatedTime());
     }
 

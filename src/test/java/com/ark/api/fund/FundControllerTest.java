@@ -60,6 +60,7 @@ class FundControllerTest extends ApiTestSupport {
         assertEquals(HttpStatus.NOT_FOUND, error(() -> put("/v1/funds/" + fund.id(),
                 new UpdateFundRequest("x", "USD", Status.ACTIVE), FundResponse.class)).getStatus());
         assertEquals(0L, totalItems(list("/v1/funds")));
+        assertEquals(List.of(), list("/v1/funds").get("items"), "empty pages still have an items array");
         assertNotNull(queryValue("SELECT deleted_time FROM fund WHERE id = " + fund.id()));
     }
 

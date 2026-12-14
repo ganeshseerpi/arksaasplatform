@@ -87,14 +87,32 @@ Rules worth knowing:
   { "type": "about:blank", "status": 409, "title": "Conflict", "detail": "Fund 'Growth Fund I' already exists" }
   ```
 
+### Reports
+
+Read-only, computed in SQL from transaction dates. Deleted rows never count; INACTIVE funds and investors
+do. Net and balance mean credits minus debits, always per fund (one currency). Dates and months are
+inclusive at both ends. Design: [`docs/design/reports.md`](docs/design/reports.md).
+
+| Endpoint | Returns | Errors |
+|----------|---------|--------|
+| `GET /v1/reports/fund-activity?dateFrom&dateTo[&fundId*][&status][&page&size]` | Page of funds (by name), each with totals per transaction type, credits, debits, `netFlow`, `transactionCount`; funds without activity show zeros | 400 |
+| `GET /v1/reports/investor-balances[?asOf][&investorId][&fundId][&includeZero][&page&size]` | Page of investor × fund balances as of `asOf` (default today, UTC), with `lastActivityDate`; zero balances hidden unless `includeZero=true` | 400 |
+| `GET /v1/funds/{fundId}/monthly-flows?from=YYYY-MM&to=YYYY-MM` | `openingCumulative`, then every month (empty ones as zeros) with credits, debits, `netFlow`, `cumulativeNet` since the fund's first transaction; at most 120 months | 400, 404 |
+| `GET /v1/investors/{investorId}/statement?fundId&dateFrom&dateTo[&page&size]` | `openingBalance`, totals, `closingBalance`, and `lines` (a page of transactions by date, then id, each with `runningBalance`) | 400, 404 |
+
+```bash
+curl "localhost:8080/v1/reports/fund-activity?dateFrom=2026-01-01&dateTo=2026-12-31"
+curl "localhost:8080/v1/investors/1/statement?fundId=1&dateFrom=2026-12-01&dateTo=2026-12-31"
+```
+
 ## Code structure
 
-Packages are organised by **layer first, then feature** (`fund`, `investor`, `fundtransaction`):
+Packages are organised by **layer first, then feature** (`fund`, `investor`, `fundtransaction`, `report`):
 
 ```
 com.ark
 ├── api/                          HTTP layer
-│   ├── common/                   PageResponse, SortApiMapper
+│   ├── common/                   PageResponse, SortApiMapper, MoneyApiMapper
 │   ├── error/                    domain exception → problem+json (400, 404, 409)
 │   └── fund/                     FundController, Create/UpdateFundRequest, FundSearchRequest,
 │                                 FundResponse, FundApiMapper
@@ -110,7 +128,8 @@ com.ark
                                   FundEntity, FundJdbcRepository, FundEntityMapper
 ```
 
-(`investor` and `fundtransaction` follow the same shape in every layer.)
+(`investor` and `fundtransaction` follow the same shape in every layer. `report` is read-only: no entity
+or repository; `ReportPersistenceAdapterImpl` runs aggregate SQL through `JdbcOperations`.)
 
 How a request flows:
 

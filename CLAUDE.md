@@ -73,15 +73,29 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
   are shown to clients: write them for clients, never include internals.
 - **Lists**: always paginated — `page` zero-based (default 0), `size` 1–`PageRequestBO.MAX_SIZE` (default 20).
   Query parameters are a `<X>SearchRequest` record (`@Introspected`, `@QueryValue` fields) bound with
-  `@Valid @RequestBean`. Repeatable params use `List<…>` (`?id=1&id=2`).
+  `@Valid @RequestBean`. Repeatable params use `List<…>` (`?id=1&id=2`). Collections in responses carry
+  `@JsonInclude(ALWAYS)`: Micronaut Serde otherwise omits empty ones (`PageResponse.items` does).
 - **Filters**: ranges are `<field>From`/`<field>To` (timestamps: from inclusive, to exclusive) or
   `<field>Min`/`<field>Max` and dates (inclusive). Build them with `RangeBO.of(name, from, to)` (from > to → 400).
 - **Sorting**: `sort=<field>[,asc|desc]` on date fields only, parsed by `SortApiMapper` against the
   resource's allowed-field map; unknown field/direction → 400. **Default: `createdTime` desc.** The adapter
   always adds `id` in the same direction as a tie-breaker.
-- **Money**: amounts are JSON **strings** (`"250000.00"`), validated with `@Pattern`, `BigDecimal` inside,
+- **Money**: amounts are JSON **strings** (`"250000.00"`, formatted by `MoneyApiMapper`), validated with `@Pattern`, `BigDecimal` inside,
   accepted and returned with the column's scale: `NUMERIC(19,2)`, so at most 2 decimals in, always 2 out
   (`"250000.50"`). Never accept more decimals than the column stores (no silent rounding).
+
+## Reports (read-only aggregates; see `report` and `docs/design/reports.md`)
+- Cross-entity reports: `GET /v1/reports/<name>`; reports about one fund/investor:
+  `GET /v1/<plural>/{id}/<name>`. All in `ReportController`, tag `Reports`.
+- Dates are transaction dates, inclusive at both ends. Net/balance = credits − debits, per fund (never
+  summed across currencies). Deleted rows never count; INACTIVE ones do.
+- Fixed ordering (by name, then id; statement lines by date, then id): no `sort` parameter and no
+  created/updated filters, unlike resource lists. Paginated with `PageResponse` when unbounded; bounded
+  ones (monthly flows, max 120 months) are not.
+- Aggregation, paging and running balances happen in SQL (`ReportPersistenceAdapterImpl`, plain SQL via
+  `JdbcOperations`, values always bound as parameters). The service checks referenced rows (404) and does
+  only light arithmetic (zero-filling months, closing balance). Multi-query reports use
+  `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` so all parts come from one snapshot.
 
 ## Database
 - Every table: `id BIGSERIAL PRIMARY KEY`, `created_time`, `updated_time` `TIMESTAMPTZ NOT NULL DEFAULT now()`
