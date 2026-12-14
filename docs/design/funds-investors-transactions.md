@@ -1,7 +1,8 @@
 # Design: funds, investors, fund transactions
 
 Status: **implemented** (migrations V2–V4, `/v1/funds`, `/v1/investors`, `/v1/fund-transactions`).
-This is the approved design; the code is the source of truth if they ever differ.
+This is the approved design; the code is the source of truth if they ever differ. Mentions of the
+`tenant` POC are historical: it was removed later (`V5__drop_tenant.sql`).
 
 ## Context
 The service needs its first real entities: **funds**, **investors**, and **transactions** where an

@@ -80,11 +80,9 @@ Rules worth knowing:
   { "type": "about:blank", "status": 409, "title": "Conflict", "detail": "Fund 'Growth Fund I' already exists" }
   ```
 
-The `/tenants` endpoints are a proof of concept and will be removed.
-
 ## Code structure
 
-Packages are organised by **layer first, then feature** (`fund`, `investor`, `fundtransaction`, `tenant`):
+Packages are organised by **layer first, then feature** (`fund`, `investor`, `fundtransaction`):
 
 ```
 com.ark

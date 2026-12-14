@@ -7,9 +7,6 @@ Micronaut 5 + Java 25 + PostgreSQL (Micronaut Data JDBC, Flyway). To add an enti
 `fundtransaction` for an entity that references others (FKs, cross-entity rules). Design rationale:
 `docs/design/funds-investors-transactions.md`.
 
-**`tenant` is a proof of concept and will be deleted.** Don't copy it (it predates `/v1`, soft delete
-and the shared exceptions) and don't reference it (no FK, no `tenant_id`, no imports from `*.tenant`).
-
 ## Commands
 - Run locally: `docker compose up -d --wait && ./gradlew run` (uses the `dev` environment → local Postgres)
 - Tests: `./gradlew test` (needs Docker; Test Resources starts a throwaway Postgres)
@@ -102,7 +99,8 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
   columns (status, type, currency).
 
 ## Migrations (Flyway, `src/main/resources/db/migration`)
-- Name `V<n>__<description>.sql`, next number in sequence; one table per migration.
+- Name `V<n>__<description>.sql`, next number in sequence; one table per migration. `V1__create_tenant.sql`
+  and `V5__drop_tenant.sql` belong to a removed proof of concept; leave both in place.
 - **Never edit a migration that has been applied to any shared or deployed database**; add a new one.
   (Before anything is shared, merging into an earlier script is OK, followed by a local DB reset.)
 
@@ -116,11 +114,6 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
   (children first).
 - `api/SchemaConstraintsTest`: add a case for each new DB constraint, using plain SQL.
 - Compare timestamps at millisecond precision (Postgres stores microseconds).
-
-## Removing the tenant POC (when asked)
-- Delete `tenant` packages in all four layers, `TenantNotFoundExceptionHandler`,
-  `DuplicateTenantExceptionHandler`, and the tenant tests.
-- Drop the table with a new `V<n>__drop_tenant.sql` (don't delete `V1`) unless no database has been shared yet.
 
 ## Docs
 Keep `README.md` in sync: API table and code-structure section when endpoints or packages change. Record

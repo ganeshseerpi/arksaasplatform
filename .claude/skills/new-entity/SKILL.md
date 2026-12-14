@@ -11,8 +11,8 @@ Arguments: `$ARGUMENTS`: entity name, then fields as `name:type`, with `?` for o
 ask before writing code.
 
 Follow `CLAUDE.md`. Templates: **`fund`** for a standalone entity, **`fundtransaction`** for one with
-foreign keys and cross-entity rules. Open the template's file in each layer and mirror it. Don't copy
-`tenant` (POC). Don't invent new patterns.
+foreign keys and cross-entity rules. Open the template's file in each layer and mirror it. Don't invent
+new patterns.
 
 ## 0. Confirm the design first
 State back to the user, in a short table, before writing files:

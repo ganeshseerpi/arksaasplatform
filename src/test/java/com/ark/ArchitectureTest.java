@@ -23,7 +23,7 @@ class ArchitectureTest {
 
     /**
      * Only check classes we wrote. Micronaut generates many classes into our packages
-     * ($TenantServiceImpl$Definition, SerdeTenantResponseSerializer, ...); those have no source file
+     * ($FundServiceImpl$Definition, SerdeFundResponseSerializer, ...); those have no source file
      * under src/main/java. (Gradle runs tests from the project directory.)
      */
     private static final DescribedPredicate<JavaClass> HAND_WRITTEN = DescribedPredicate.describe(
