@@ -19,6 +19,9 @@ dependencies {
     annotationProcessor("io.micronaut:micronaut-http-validation")
     annotationProcessor("io.micronaut.serde:micronaut-serde-processor")
     annotationProcessor("io.micronaut.validation:micronaut-validation-processor")
+    // Generates the OpenAPI spec (META-INF/swagger/*.yml) and Swagger UI at compile time; see openapi.properties
+    annotationProcessor("io.micronaut.openapi:micronaut-openapi")
+    compileOnly("io.micronaut.openapi:micronaut-openapi-annotations")
     implementation("io.micronaut.data:micronaut-data-jdbc")
     // Criteria API types used by Micronaut Data specifications (multi-filter search)
     implementation("jakarta.persistence:jakarta.persistence-api")
@@ -117,3 +120,11 @@ tasks.withType(AbstractTestTask).configureEach {
 
 
 
+
+// Copies the OpenAPI spec generated at compile time (see openapi.properties) to docs/openapi.yml, so
+// it's reviewable in diffs. OpenApiSpecTest fails when the committed copy is out of date.
+tasks.register("updateOpenApiSpec", Copy) {
+    dependsOn("classes")
+    from(layout.buildDirectory.file("classes/java/main/META-INF/swagger/openapi.yml"))
+    into(layout.projectDirectory.dir("docs"))
+}

@@ -1,0 +1,1131 @@
+openapi: 3.0.1
+info:
+  title: arksaasplatform
+  description: "Funds, investors and fund transactions. Errors are RFC 7807 application/problem+json.\
+    \ Lists are paginated (page zero-based, size 1-100) and sorted by createdTime\
+    \ desc unless sort=<field>[,asc|desc] is given. Deletes are soft: the resource\
+    \ returns 404 afterwards."
+  version: "0.1"
+tags:
+- name: Funds
+  description: Funds with a base currency and ACTIVE/INACTIVE status
+- name: Investors
+  description: Investors with an optional unique email
+- name: Fund transactions
+  description: Money an investor moves into or out of a fund
+paths:
+  /v1/fund-transactions:
+    get:
+      tags:
+      - Fund transactions
+      summary: List fund transactions
+      description: "Filtered, sorted, paginated. Deleted transactions are never returned."
+      operationId: listFundTransactions
+      parameters:
+      - name: id
+        in: query
+        description: Only these ids; repeat the parameter for several (?id=1&id=2)
+        explode: true
+        schema:
+          type: array
+          nullable: true
+          items:
+            type: integer
+            format: int64
+      - name: fundId
+        in: query
+        description: Only transactions of this fund
+        explode: false
+        schema:
+          type: integer
+          format: int64
+          nullable: true
+      - name: investorId
+        in: query
+        description: Only transactions of this investor
+        explode: false
+        schema:
+          type: integer
+          format: int64
+          nullable: true
+      - name: transactionType
+        in: query
+        description: Only these types; repeat the parameter for several
+        explode: true
+        schema:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/TransactionType"
+      - name: direction
+        in: query
+        description: Only CREDIT or only DEBIT transactions
+        explode: false
+        schema:
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/Direction"
+      - name: currency
+        in: query
+        description: Only this currency (ISO 4217)
+        explode: false
+        schema:
+          pattern: "^[A-Z]{3}$"
+          type: string
+          nullable: true
+      - name: amountMin
+        in: query
+        description: Amount at least this (inclusive)
+        explode: false
+        schema:
+          type: number
+          nullable: true
+      - name: amountMax
+        in: query
+        description: Amount at most this (inclusive)
+        explode: false
+        schema:
+          type: number
+          nullable: true
+      - name: dateFrom
+        in: query
+        description: "Transaction date on or after (inclusive), e.g. 2026-12-01"
+        explode: false
+        schema:
+          type: string
+          format: date
+          nullable: true
+      - name: dateTo
+        in: query
+        description: Transaction date on or before (inclusive)
+        explode: false
+        schema:
+          type: string
+          format: date
+          nullable: true
+      - name: createdFrom
+        in: query
+        description: "Created at or after this instant (inclusive), ISO-8601, e.g.\
+          \ 2026-12-01T00:00:00Z"
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: createdTo
+        in: query
+        description: Created before this instant (exclusive)
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: updatedFrom
+        in: query
+        description: Updated at or after this instant (inclusive)
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: updatedTo
+        in: query
+        description: Updated before this instant (exclusive)
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: sort
+        in: query
+        description: "Sort field and direction: transactionDate|createdTime|updatedTime[,asc|desc].\
+          \ Default createdTime,desc; ties broken by id"
+        explode: false
+        schema:
+          type: string
+          nullable: true
+      - name: page
+        in: query
+        description: Zero-based page number
+        explode: false
+        schema:
+          minimum: 0
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        description: "Page size, 1 to 100"
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          description: One page of transactions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponse_FundTransactionResponse_"
+        "400":
+          description: "Invalid filter, sort or paging parameter"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    post:
+      tags:
+      - Fund transactions
+      summary: Record a fund transaction
+      description: "The server sets direction from transactionType (CONTRIBUTION,\
+        \ INTEREST_INCOME: CREDIT; DISTRIBUTION, GENERAL_EXPENSE, MANAGEMENT_FEE:\
+        \ DEBIT). The fund and investor must exist and be ACTIVE, and currency must\
+        \ equal the fund base currency."
+      operationId: createFundTransaction
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FundTransactionRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: URI of the new resource
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FundTransactionResponse"
+        "400":
+          description: "Invalid body, or currency differs from the fund base currency"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: Fund or investor not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Fund or investor is INACTIVE
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /v1/fund-transactions/{id}:
+    get:
+      tags:
+      - Fund transactions
+      summary: Get a fund transaction
+      operationId: getFundTransaction
+      parameters:
+      - name: id
+        in: path
+        description: Resource id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: The transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FundTransactionResponse"
+        "404":
+          description: "No such transaction, or it was deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    put:
+      tags:
+      - Fund transactions
+      summary: Replace a fund transaction
+      description: "Full replacement, same rules as create."
+      operationId: updateFundTransaction
+      parameters:
+      - name: id
+        in: path
+        description: Resource id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FundTransactionRequest"
+        required: true
+      responses:
+        "200":
+          description: The updated transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FundTransactionResponse"
+        "400":
+          description: "Invalid body, or currency differs from the fund base currency"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: "Transaction, fund or investor not found"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Fund or investor is INACTIVE
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    delete:
+      tags:
+      - Fund transactions
+      summary: Delete a fund transaction
+      description: "Soft delete: the transaction returns 404 afterwards but stays\
+        \ in the database."
+      operationId: deleteFundTransaction
+      parameters:
+      - name: id
+        in: path
+        description: Resource id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: "No such transaction, or it was already deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /v1/funds:
+    get:
+      tags:
+      - Funds
+      summary: List funds
+      description: "Filtered, sorted, paginated. Deleted funds are never returned."
+      operationId: listFunds
+      parameters:
+      - name: id
+        in: query
+        description: Only these ids; repeat the parameter for several (?id=1&id=2)
+        explode: true
+        schema:
+          type: array
+          nullable: true
+          items:
+            type: integer
+            format: int64
+      - name: status
+        in: query
+        description: Only funds with this status
+        explode: false
+        schema:
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/Status"
+      - name: createdFrom
+        in: query
+        description: "Created at or after this instant (inclusive), ISO-8601, e.g.\
+          \ 2026-12-01T00:00:00Z"
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: createdTo
+        in: query
+        description: Created before this instant (exclusive)
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: updatedFrom
+        in: query
+        description: Updated at or after this instant (inclusive)
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: updatedTo
+        in: query
+        description: Updated before this instant (exclusive)
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: sort
+        in: query
+        description: "Sort field and direction: createdTime|updatedTime[,asc|desc].\
+          \ Default createdTime,desc; ties broken by id"
+        explode: false
+        schema:
+          type: string
+          nullable: true
+      - name: page
+        in: query
+        description: Zero-based page number
+        explode: false
+        schema:
+          minimum: 0
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        description: "Page size, 1 to 100"
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          description: One page of funds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponse_FundResponse_"
+        "400":
+          description: "Invalid filter, sort or paging parameter"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    post:
+      tags:
+      - Funds
+      summary: Create a fund
+      description: Status defaults to ACTIVE. Fund names are unique among non-deleted
+        funds.
+      operationId: createFund
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFundRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: URI of the new resource
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FundResponse"
+        "400":
+          description: Invalid body
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: A fund with this name already exists
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /v1/funds/{id}:
+    get:
+      tags:
+      - Funds
+      summary: Get a fund
+      operationId: getFund
+      parameters:
+      - name: id
+        in: path
+        description: Resource id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: The fund
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FundResponse"
+        "404":
+          description: "No such fund, or it was deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    put:
+      tags:
+      - Funds
+      summary: Replace a fund
+      description: "Full replacement: every field is required. The base currency cannot\
+        \ change once the fund has transactions (including deleted ones)."
+      operationId: updateFund
+      parameters:
+      - name: id
+        in: path
+        description: Resource id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFundRequest"
+        required: true
+      responses:
+        "200":
+          description: The updated fund
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FundResponse"
+        "400":
+          description: Invalid body
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: "No such fund, or it was deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: "Duplicate name, or currency change on a fund with transactions"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    delete:
+      tags:
+      - Funds
+      summary: Delete a fund
+      description: "Soft delete: the fund returns 404 afterwards and its name can\
+        \ be reused. Blocked while the fund has non-deleted transactions."
+      operationId: deleteFund
+      parameters:
+      - name: id
+        in: path
+        description: Resource id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: "No such fund, or it was already deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The fund still has transactions
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /v1/investors:
+    get:
+      tags:
+      - Investors
+      summary: List investors
+      description: "Filtered, sorted, paginated. Deleted investors are never returned."
+      operationId: listInvestors
+      parameters:
+      - name: id
+        in: query
+        description: Only these ids; repeat the parameter for several (?id=1&id=2)
+        explode: true
+        schema:
+          type: array
+          nullable: true
+          items:
+            type: integer
+            format: int64
+      - name: status
+        in: query
+        description: Only investors with this status
+        explode: false
+        schema:
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/Status"
+      - name: createdFrom
+        in: query
+        description: "Created at or after this instant (inclusive), ISO-8601, e.g.\
+          \ 2026-12-01T00:00:00Z"
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: createdTo
+        in: query
+        description: Created before this instant (exclusive)
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: updatedFrom
+        in: query
+        description: Updated at or after this instant (inclusive)
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: updatedTo
+        in: query
+        description: Updated before this instant (exclusive)
+        explode: false
+        schema:
+          type: string
+          format: date-time
+          nullable: true
+      - name: sort
+        in: query
+        description: "Sort field and direction: createdTime|updatedTime[,asc|desc].\
+          \ Default createdTime,desc; ties broken by id"
+        explode: false
+        schema:
+          type: string
+          nullable: true
+      - name: page
+        in: query
+        description: Zero-based page number
+        explode: false
+        schema:
+          minimum: 0
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        description: "Page size, 1 to 100"
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          description: One page of investors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponse_InvestorResponse_"
+        "400":
+          description: "Invalid filter, sort or paging parameter"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    post:
+      tags:
+      - Investors
+      summary: Create an investor
+      description: Status defaults to ACTIVE. Email is optional and unique among non-deleted
+        investors.
+      operationId: createInvestor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvestorRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: URI of the new resource
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvestorResponse"
+        "400":
+          description: Invalid body
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: An investor with this email already exists
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /v1/investors/{id}:
+    get:
+      tags:
+      - Investors
+      summary: Get an investor
+      operationId: getInvestor
+      parameters:
+      - name: id
+        in: path
+        description: Resource id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: The investor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvestorResponse"
+        "404":
+          description: "No such investor, or it was deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    put:
+      tags:
+      - Investors
+      summary: Replace an investor
+      description: "Full replacement: name and status are required; omitting email\
+        \ clears it."
+      operationId: updateInvestor
+      parameters:
+      - name: id
+        in: path
+        description: Resource id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInvestorRequest"
+        required: true
+      responses:
+        "200":
+          description: The updated investor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvestorResponse"
+        "400":
+          description: Invalid body
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: "No such investor, or it was deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Another investor has this email
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    delete:
+      tags:
+      - Investors
+      summary: Delete an investor
+      description: "Soft delete: the investor returns 404 afterwards and its email\
+        \ can be reused. Blocked while the investor has non-deleted transactions."
+      operationId: deleteInvestor
+      parameters:
+      - name: id
+        in: path
+        description: Resource id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: "No such investor, or it was already deleted"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The investor still has transactions
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+components:
+  schemas:
+    CreateFundRequest:
+      required:
+      - baseCurrency
+      - name
+      type: object
+      properties:
+        name:
+          maxLength: 255
+          minLength: 1
+          type: string
+          example: Growth Fund I
+        baseCurrency:
+          pattern: "^[A-Z]{3}$"
+          type: string
+          description: ISO 4217 code
+          example: USD
+          x-pattern-message: "must be a 3-letter ISO 4217 code, e.g. USD"
+        status:
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/Status"
+      description: '`status` defaults to ACTIVE.'
+    CreateInvestorRequest:
+      required:
+      - name
+      type: object
+      properties:
+        name:
+          maxLength: 255
+          minLength: 1
+          type: string
+          example: Jane Doe
+        email:
+          maxLength: 320
+          type: string
+          format: email
+          nullable: true
+          example: jane@example.com
+        status:
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/Status"
+      description: '`email` optional; `status` defaults to ACTIVE.'
+    Direction:
+      type: string
+      description: Derived from transactionType
+      enum:
+      - CREDIT
+      - DEBIT
+    FundResponse:
+      required:
+      - baseCurrency
+      - createdTime
+      - id
+      - name
+      - status
+      - updatedTime
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        baseCurrency:
+          type: string
+        status:
+          $ref: "#/components/schemas/Status"
+        createdTime:
+          type: string
+          format: date-time
+        updatedTime:
+          type: string
+          format: date-time
+    FundTransactionRequest:
+      required:
+      - amount
+      - currency
+      - fundId
+      - investorId
+      - transactionDate
+      - transactionType
+      type: object
+      properties:
+        fundId:
+          type: integer
+          format: int64
+        investorId:
+          type: integer
+          format: int64
+        transactionType:
+          $ref: "#/components/schemas/TransactionType"
+        transactionDate:
+          type: string
+          format: date
+          example: 2026-12-01
+        amount:
+          pattern: "^\\d{1,15}(\\.\\d{1,2})?$"
+          type: string
+          description: "Decimal string greater than 0, at most 2 decimals"
+          example: "250000.00"
+          x-pattern-message: "must be a decimal string with up to 15 digits and 2\
+            \ decimals, e.g. \"250000.00\""
+        currency:
+          pattern: "^[A-Z]{3}$"
+          type: string
+          description: Must equal the fund base currency
+          example: USD
+          x-pattern-message: "must be a 3-letter ISO 4217 code, e.g. USD"
+      description: "Body of create and update (full replacement): every field required.\
+        \ `amount` is a decimal string, e.g. \"250000.00\", greater than 0. `direction`\
+        \ is not accepted: it comes from the type."
+    FundTransactionResponse:
+      required:
+      - amount
+      - createdTime
+      - currency
+      - direction
+      - fundId
+      - id
+      - investorId
+      - transactionDate
+      - transactionType
+      - updatedTime
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        fundId:
+          type: integer
+          format: int64
+        investorId:
+          type: integer
+          format: int64
+        transactionType:
+          $ref: "#/components/schemas/TransactionType"
+        direction:
+          description: Derived from transactionType
+          allOf:
+          - $ref: "#/components/schemas/Direction"
+        transactionDate:
+          type: string
+          format: date
+        amount:
+          type: string
+          description: Decimal string with 2 decimals
+          example: "250000.00"
+        currency:
+          type: string
+        createdTime:
+          type: string
+          format: date-time
+        updatedTime:
+          type: string
+          format: date-time
+      description: "`amount` is a decimal string with 2 decimals, e.g. \"250000.00\"\
+        ."
+    InvestorResponse:
+      required:
+      - createdTime
+      - id
+      - name
+      - status
+      - updatedTime
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        email:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/Status"
+        createdTime:
+          type: string
+          format: date-time
+        updatedTime:
+          type: string
+          format: date-time
+    PageResponse_FundResponse_:
+      required:
+      - items
+      - page
+      - size
+      - totalItems
+      - totalPages
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FundResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    PageResponse_FundTransactionResponse_:
+      required:
+      - items
+      - page
+      - size
+      - totalItems
+      - totalPages
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FundTransactionResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    PageResponse_InvestorResponse_:
+      required:
+      - items
+      - page
+      - size
+      - totalItems
+      - totalPages
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvestorResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+          example: Conflict
+        status:
+          type: integer
+          format: int32
+          example: 409
+        detail:
+          type: string
+          example: Fund 'Growth Fund I' already exists
+      description: RFC 7807 error. `detail` is a client-facing explanation.
+    Status:
+      type: string
+      description: Business state of a fund or investor. Separate from soft deletion.
+      enum:
+      - ACTIVE
+      - INACTIVE
+    TransactionType:
+      type: string
+      description: What a fund transaction is. Each type has a fixed Direction.
+      enum:
+      - CONTRIBUTION
+      - INTEREST_INCOME
+      - DISTRIBUTION
+      - GENERAL_EXPENSE
+      - MANAGEMENT_FEE
+    UpdateFundRequest:
+      required:
+      - baseCurrency
+      - name
+      - status
+      type: object
+      properties:
+        name:
+          maxLength: 255
+          minLength: 1
+          type: string
+          example: Growth Fund I
+        baseCurrency:
+          pattern: "^[A-Z]{3}$"
+          type: string
+          description: ISO 4217 code
+          example: USD
+          x-pattern-message: "must be a 3-letter ISO 4217 code, e.g. USD"
+        status:
+          $ref: "#/components/schemas/Status"
+      description: "Full replacement: every field is required."
+    UpdateInvestorRequest:
+      required:
+      - name
+      - status
+      type: object
+      properties:
+        name:
+          maxLength: 255
+          minLength: 1
+          type: string
+          example: Jane Doe
+        email:
+          maxLength: 320
+          type: string
+          format: email
+          nullable: true
+          example: jane@example.com
+        status:
+          $ref: "#/components/schemas/Status"
+      description: "Full replacement: `name` and `status` required; omitting `email`\
+        \ clears it."

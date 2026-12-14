@@ -39,6 +39,13 @@ curl localhost:8080/health
 
 Design and rationale: [`docs/design/funds-investors-transactions.md`](docs/design/funds-investors-transactions.md).
 
+**OpenAPI:** the spec is generated from the code at compile time.
+
+- Swagger UI: <http://localhost:8080/swagger-ui/index.html> (while the app runs)
+- Spec: <http://localhost:8080/swagger/openapi.yml>, with a committed copy in [`docs/openapi.yml`](docs/openapi.yml)
+- After changing the API, run `./gradlew updateOpenApiSpec` and commit `docs/openapi.yml`
+  (`OpenApiSpecTest` fails while it's out of date).
+
 Every resource has the same five endpoints:
 
 | Endpoint | Success | Errors |
@@ -158,6 +165,7 @@ Data persists in the `pgdata` Docker volume across restarts.
 | `docker-compose.yml` | Local PostgreSQL with a healthcheck |
 | `src/main/resources/application.properties` | Shared settings (dialect, driver, Flyway) |
 | `src/main/resources/application-dev.properties` | Local datasource URL and credentials; `/health` details |
+| `openapi.properties` | OpenAPI generation (read at compile time): Swagger UI, spec file name |
 
 `./gradlew run` sets `MICRONAUT_ENVIRONMENTS=dev` (see `build.gradle`). To point
 at another database, set environment variables:
@@ -186,6 +194,7 @@ automatically on startup. Never edit a migration after it has been applied.
 | `*ServiceImplTest` | business rules, against in-memory fake adapters | no |
 | `*ControllerTest` | every endpoint, status code, filter and sort against a real Postgres | yes |
 | `SchemaConstraintsTest` | the database's own constraints, with plain SQL | yes |
+| `OpenApiSpecTest` | spec and Swagger UI are served; `docs/openapi.yml` is up to date | yes |
 | `ArchitectureTest` | the layer and naming rules above | no |
 
 Tests don't use the compose database. Micronaut Test Resources starts a

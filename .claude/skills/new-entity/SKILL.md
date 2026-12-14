@@ -70,6 +70,9 @@ Mirror `api/fund/` (`api/fundtransaction/` for money and FKs):
   map + default `createdTime` desc), `toPage`.
 - `XController`: `@Controller("/v1/<plural>")`, `@ExecuteOn(BLOCKING)`, five endpoints; list takes
   `@Valid @RequestBean XSearchRequest`. No new exception handlers needed.
+- OpenAPI annotations as in `FundController` / `FundSearchRequest` (see CLAUDE.md): `@Tag` (also declared in
+  `Application`), `@Operation` with a unique `operationId` (`createX`, `listXs`, `getX`, `updateX`, `deleteX`),
+  an `@ApiResponse` per status code, `@Parameter` on search fields.
 
 ## 6. Tests
 - `application/fakes/InMemoryXPersistenceAdapter` + `application/<feature>/XServiceImplTest`: every rule.
@@ -79,7 +82,8 @@ Mirror `api/fund/` (`api/fundtransaction/` for money and FKs):
 - `api/SchemaConstraintsTest`: one case per new CHECK / FK / unique index.
 
 ## 7. Docs
-`README.md` API table and code-structure tree; non-trivial decisions in `docs/design/`.
+`README.md` API table and code-structure tree; `./gradlew updateOpenApiSpec` to refresh `docs/openapi.yml`;
+non-trivial decisions in `docs/design/`.
 
 ## 8. Verify (don't skip)
 1. `./gradlew test`: all green, including `ArchitectureTest`. If it fails, fix the code, never the rule.

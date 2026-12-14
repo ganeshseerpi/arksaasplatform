@@ -60,6 +60,13 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
 | `DELETE /v1/<plural>/{id}` | 204 soft delete (`@Status(NO_CONTENT)`) | 404, 409 (still referenced) |
 
 - Controllers: `@ExecuteOn(TaskExecutors.BLOCKING)` (JDBC is blocking), `@Body @Valid`, return mapped responses.
+- **OpenAPI** (micronaut-openapi, generated at compile time): `@Tag` on the controller (declare new tags in
+  `Application`'s `@OpenAPIDefinition`); on every endpoint `@Operation(operationId, summary, description)` and
+  one `@ApiResponse` per status code in the table above — success with its body schema (201 also the
+  `Location` header), errors with `application/problem+json` and `ProblemResponse`. Search request fields get
+  `@Parameter(description)`, repeatable ones `explode = Explode.TRUE`. Request/response fields that need it
+  get `@Schema(example, description)`; add `requiredMode = REQUIRED` whenever a non-null field has `@Schema`
+  (it overrides the inferred required list). Then `./gradlew updateOpenApiSpec` and commit `docs/openapi.yml`.
 - **Errors** are `application/problem+json`. Services throw subclasses of the shared domain exceptions:
   `NotFoundException` → 404, `ConflictException` → 409, `InvalidInputException` → 400 (rules validation
   annotations can't express). One handler per base class in `api/error`; no per-entity handlers. Messages
@@ -113,8 +120,10 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
   every filter, every sort field and the default sort. Add new tables to `ApiTestSupport.cleanTables`
   (children first).
 - `api/SchemaConstraintsTest`: add a case for each new DB constraint, using plain SQL.
+- `api/OpenApiSpecTest` fails if `docs/openapi.yml` differs from the generated spec: run `./gradlew updateOpenApiSpec`.
 - Compare timestamps at millisecond precision (Postgres stores microseconds).
 
 ## Docs
-Keep `README.md` in sync: API table and code-structure section when endpoints or packages change. Record
+Keep `README.md` in sync: API table and code-structure section when endpoints or packages change; keep
+`docs/openapi.yml` current (`./gradlew updateOpenApiSpec`). Record
 non-trivial schema/API decisions in `docs/design/`.
