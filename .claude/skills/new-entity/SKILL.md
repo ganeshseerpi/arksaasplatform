@@ -82,8 +82,7 @@ Mirror `api/fund/` (`api/fundtransaction/` for money and FKs):
 - `api/SchemaConstraintsTest`: one case per new CHECK / FK / unique index.
 
 ## 7. Docs
-`README.md` API table and code-structure tree; `./gradlew updateOpenApiSpec` to refresh `docs/openapi.yml`;
-non-trivial decisions in `docs/design/`.
+`README.md` API table and code-structure tree; `./gradlew updateOpenApiSpec` to refresh `docs/openapi.yml`.
 
 ## 8. Verify (don't skip)
 1. `./gradlew test`: all green, including `ArchitectureTest`. If it fails, fix the code, never the rule.

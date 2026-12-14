@@ -37,8 +37,6 @@ curl localhost:8080/health
 
 ## API
 
-Design and rationale: [`docs/design/funds-investors-transactions.md`](docs/design/funds-investors-transactions.md).
-
 **OpenAPI:** the spec is generated from the code at compile time.
 
 - Swagger UI: <http://localhost:8080/swagger-ui/index.html> (while the app runs)
@@ -98,7 +96,7 @@ Rules worth knowing:
 
 Read-only, computed in SQL from transaction dates. Deleted rows never count; INACTIVE funds and investors
 do. Net and balance mean credits minus debits, always per fund (one currency). Dates and months are
-inclusive at both ends. Design: [`docs/design/reports.md`](docs/design/reports.md).
+inclusive at both ends.
 
 | Endpoint | Returns | Errors |
 |----------|---------|--------|

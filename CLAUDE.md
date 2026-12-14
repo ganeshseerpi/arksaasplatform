@@ -4,8 +4,7 @@ Micronaut 5 + Java 25 + PostgreSQL (Micronaut Data JDBC, Flyway). To add an enti
 `/new-entity` skill.
 
 **Patterns to copy:** `fund` for a standalone entity (CRUD, soft delete, status, filters, date sorting);
-`fundtransaction` for an entity that references others (FKs, cross-entity rules). Design rationale:
-`docs/design/funds-investors-transactions.md`.
+`fundtransaction` for an entity that references others (FKs, cross-entity rules).
 
 ## Commands
 - Run locally: `docker compose up -d --wait && ./gradlew run` (uses the `dev` environment → local Postgres)
@@ -84,7 +83,7 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
   accepted and returned with the column's scale: `NUMERIC(19,2)`, so at most 2 decimals in, always 2 out
   (`"250000.50"`). Never accept more decimals than the column stores (no silent rounding).
 
-## Reports (read-only aggregates; see `report` and `docs/design/reports.md`)
+## Reports (read-only aggregates; see `report`)
 - Cross-entity reports: `GET /v1/reports/<name>`; reports about one fund/investor:
   `GET /v1/<plural>/{id}/<name>`. All in `ReportController`, tag `Reports`.
 - Dates are transaction dates, inclusive at both ends. Net/balance = credits − debits, per fund (never
@@ -139,5 +138,4 @@ New endpoints live under **`/v1`** (`@Controller("/v1/<plural-kebab>")`).
 
 ## Docs
 Keep `README.md` in sync: API table and code-structure section when endpoints or packages change; keep
-`docs/openapi.yml` current (`./gradlew updateOpenApiSpec`). Record
-non-trivial schema/API decisions in `docs/design/`.
+`docs/openapi.yml` current (`./gradlew updateOpenApiSpec`).
